@@ -1,0 +1,16 @@
+{
+  "common.unknown": "發生未預期的錯誤。",
+  "cli.status.help": "查詢服務運行時間、維護狀態與資源限制",
+  "cli.status.report": "ragd 運行時間：{uptime} 秒\n狀態：{?maintenance}維護中：{action}{/maintenance}{!maintenance}正常{/maintenance}\nHTTPS 連線：{connections}/{connectionLimit}，傳輸請求：{requests}/{requestLimit}\n維護 I/O 上限：{rate} bytes/s\n已持有鎖：元數據={dbLock}，資料卷={volumeLock}\n",
+  "cli.net.permission": "權限不足：無法存取 ragd 管理 socket",
+  "cli.net.unavailable": "服務不可用：無法透過 {socket} 連線 ragd",
+  "cli.net.refused": "權限不足：ragd 拒絕管理請求",
+  "cli.net.busy": "服務不可用：ragd 暫時無法接受管理請求",
+  "cli.net.request": "無法建立管理請求",
+  "cli.net.failed": "請求失敗（HTTP {status}）",
+  "cli.net.invalid": "ragd 回應格式錯誤",
+  "cli.net.argument": "ragd 拒絕了請求參數",
+  "cli.net.not_found": "ragd 找不到請求的資源",
+  "cli.net.conflict": "ragd 回報狀態衝突",
+  "cli.net.output": "無法寫入命令輸出"
+}

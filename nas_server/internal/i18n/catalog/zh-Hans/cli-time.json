@@ -1,0 +1,3 @@
+{
+  "cli.time.duration": "{?has_hours}{hours} 小时 {/has_hours}{?has_minutes}{minutes} 分 {/has_minutes}{?has_seconds}{seconds} 秒{/has_seconds}{?zero}0 秒{/zero}"
+}

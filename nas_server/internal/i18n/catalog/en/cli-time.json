@@ -1,0 +1,3 @@
+{
+  "cli.time.duration": "{?has_hours}{hours}h{/has_hours}{?has_minutes}{minutes}m{/has_minutes}{?has_seconds}{seconds}s{/has_seconds}{?zero}0s{/zero}"
+}

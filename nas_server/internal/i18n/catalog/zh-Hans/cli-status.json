@@ -1,0 +1,16 @@
+{
+  "common.unknown": "发生意外错误。",
+  "cli.status.help": "查询服务运行时间、维护状态与资源限制",
+  "cli.status.report": "ragd 运行时间：{uptime} 秒\n状态：{?maintenance}维护中：{action}{/maintenance}{!maintenance}正常{/maintenance}\nHTTPS 连接：{connections}/{connectionLimit}，传输请求：{requests}/{requestLimit}\n维护 I/O 上限：{rate} bytes/s\n已持有锁：元数据={dbLock}，数据卷={volumeLock}\n",
+  "cli.net.permission": "权限不足：无法访问 ragd 管理 socket",
+  "cli.net.unavailable": "服务不可用：无法通过 {socket} 连接 ragd",
+  "cli.net.refused": "权限不足：ragd 拒绝管理请求",
+  "cli.net.busy": "服务不可用：ragd 暂时无法接受管理请求",
+  "cli.net.request": "无法创建管理请求",
+  "cli.net.failed": "请求失败（HTTP {status}）",
+  "cli.net.invalid": "ragd 响应格式错误",
+  "cli.net.argument": "ragd 拒绝了请求参数",
+  "cli.net.not_found": "ragd 找不到请求的资源",
+  "cli.net.conflict": "ragd 报告状态冲突",
+  "cli.net.output": "无法写入命令输出"
+}

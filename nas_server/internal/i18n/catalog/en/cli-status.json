@@ -1,0 +1,16 @@
+{
+  "common.unknown": "An unexpected error occurred.",
+  "cli.status.help": "Show daemon uptime, maintenance state and resource limits",
+  "cli.status.report": "ragd uptime: {uptime} s\nStatus: {?maintenance}Maintenance: {action}{/maintenance}{!maintenance}Normal{/maintenance}\nHTTPS connections: {connections}/{connectionLimit}, requests: {requests}/{requestLimit}\nMaintenance I/O limit: {rate} bytes/s\nLocks held: metadata={dbLock}, volume={volumeLock}\n",
+  "cli.net.permission": "Permission denied: unable to access the ragd management socket",
+  "cli.net.unavailable": "Service unavailable: cannot reach ragd through {socket}",
+  "cli.net.refused": "Permission denied: ragd refused the management request",
+  "cli.net.busy": "Service unavailable: ragd is not accepting management requests",
+  "cli.net.request": "Could not build the management request",
+  "cli.net.failed": "Request failed (HTTP {status})",
+  "cli.net.invalid": "Invalid response from ragd",
+  "cli.net.argument": "ragd rejected the request parameters",
+  "cli.net.not_found": "ragd could not find the requested resource",
+  "cli.net.conflict": "ragd reported a state conflict",
+  "cli.net.output": "Could not write the command output"
+}

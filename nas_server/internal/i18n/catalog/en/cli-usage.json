@@ -1,0 +1,20 @@
+{
+  "cli.usage.slot.backup_id": "backup_id",
+  "cli.usage.slot.dir": "dir",
+  "cli.usage.slot.duration": "duration",
+  "cli.usage.slot.job_id": "job_id",
+  "cli.usage.slot.language": "language",
+  "cli.usage.slot.n": "n",
+  "cli.usage.slot.path": "path",
+  "cli.usage.slot.repo": "repo",
+  "cli.usage.slot.scopes": "scopes",
+  "cli.usage.slot.session_id": "session_id",
+  "cli.usage.slot.size": "size",
+  "cli.usage.slot.state": "state",
+  "cli.usage.slot.time": "time",
+  "cli.usage.slot.token_id": "token_id",
+  "cli.usage.slot.type": "type",
+  "cli.usage.slot.user": "user",
+  "cli.usage.slot.username": "username",
+  "cli.usage.type.string": "string"
+}

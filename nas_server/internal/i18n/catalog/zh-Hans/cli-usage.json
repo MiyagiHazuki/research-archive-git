@@ -1,0 +1,20 @@
+{
+  "cli.usage.slot.backup_id": "备份 ID",
+  "cli.usage.slot.dir": "目录",
+  "cli.usage.slot.duration": "时间长度",
+  "cli.usage.slot.job_id": "任务 ID",
+  "cli.usage.slot.language": "语言",
+  "cli.usage.slot.n": "数量",
+  "cli.usage.slot.path": "路径",
+  "cli.usage.slot.repo": "仓库",
+  "cli.usage.slot.scopes": "范围",
+  "cli.usage.slot.session_id": "事务 ID",
+  "cli.usage.slot.size": "大小",
+  "cli.usage.slot.state": "状态",
+  "cli.usage.slot.time": "时间",
+  "cli.usage.slot.token_id": "凭证 ID",
+  "cli.usage.slot.type": "类型",
+  "cli.usage.slot.user": "用户",
+  "cli.usage.slot.username": "用户名称",
+  "cli.usage.type.string": "字符串"
+}

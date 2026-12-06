@@ -1,0 +1,35 @@
+# Track only the implementation, its build inputs, and this policy.
+*
+!/.gitignore
+!/nas_server/
+!/nas_server/go.mod
+!/nas_server/go.sum
+
+# Server commands and Go packages.
+!/nas_server/cmd/
+!/nas_server/cmd/**/
+!/nas_server/cmd/**/*.go
+!/nas_server/internal/
+!/nas_server/internal/**/
+!/nas_server/internal/**/*.go
+!/nas_server/pkg/
+!/nas_server/pkg/**/
+!/nas_server/pkg/**/*.go
+
+# SQL migrations and language catalogs embedded in the binaries.
+!/nas_server/migrations/
+!/nas_server/migrations/*.go
+!/nas_server/migrations/[0-9][0-9][0-9]_*.sql
+!/nas_server/internal/i18n/catalog/*/*.json
+
+# Keep development files out even when placed within a source package.
+*_test.go
+.*.go
+_*.go
+_*/
+test/
+tests/
+testdata/
+docs/
+scratch/
+.*/
