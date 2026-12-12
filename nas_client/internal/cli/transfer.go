@@ -4,12 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
+	"rag.local/client/internal/config"
 	"rag.local/client/internal/protocol"
 	"rag.local/client/internal/remote"
 	"rag.local/client/internal/transfer"
@@ -57,13 +56,8 @@ func directory(args []string) string {
 }
 
 func (c *cli) protectedFiles() []string {
-	path := c.path
-	if path == "" {
-		if home, err := os.UserConfigDir(); err == nil {
-			path = filepath.Join(home, "rag", "config.toml")
-		}
-	}
-	paths := []string{path}
+	// Protect the entire private profile even when a different file is selected.
+	paths := []string{c.settings.Path, config.HomeDir()}
 	for _, server := range c.settings.Remotes {
 		paths = append(paths, server.TokenFile, server.CAFile)
 	}

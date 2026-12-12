@@ -21,7 +21,7 @@ and download in a disposable repository, compare the files and remove only the t
 Report the endpoint, quota and commands I can use next. Never print secrets.
 ```
 
-> **Already connected?** Try: “Read `rag skill`, check the quota, then upload `./measurements` to my repository.” For a new user or token rotation the agent needs admin access on the server.
+> **Already connected?** Try: “Run `rag --json config show` and `rag quota`, then upload `./measurements` to my repository.” The client uses its saved device token. The agent needs no password for transfers. Creating users or issuing tokens still requires server administration.
 
 ## Command guide for beginners
 
@@ -129,6 +129,7 @@ Look for the new commit ID and “First run”. For later edits, repeat `status`
 | Goal | Example | Result |
 | --- | --- | --- |
 | Give an agent the instructions | `rag skill` | Prints the [Skill](nas_client/skills/research-archive-git/SKILL.md) offline. Use `rag skill server` for installation and `rag skill client` for pairing or token rotation. |
+| Which profile will the agent use? | `rag --json config show` | Shows the selected server and any recorded account, scopes and expiry offline. New settings live in `~/.rag_nas/config.toml`. No token or key paths are printed. |
 | Are my settings readable? | `rag config validate` | Checks the URL, token file and CA offline. Test the connection next. |
 | Can I transfer files? | `rag capabilities` | Connects and reports transfer availability and block size limits. |
 | How much space is left? | `rag quota` | Shows used, reserved and available bytes, plus object counts and limits. |

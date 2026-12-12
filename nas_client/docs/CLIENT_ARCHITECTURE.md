@@ -254,7 +254,7 @@ JSON 的必填可空欄位須區分缺鍵、`null` 和值；請求不送未定�
 
 ## 6. 設定、錯誤與輸出
 
-個人 TOML 放在 `os.UserConfigDir()/rag/config.toml`。依「顯式旗標 → 個人設定 → 預設」解析具名來源、HTTPS 位址、選用 CA、憑證檔位置和傳輸上限。Token 從綁定該來源的使用者私有檔讀取，驗證擁有者及權限。工作目錄無權指定來源或讀取憑證。明文 Token 不進入旗標、TOML、資料庫、日誌、錯誤或 Git；日誌僅記操作、階段、狀態碼和安全的計數值。
+個人 TOML 預設放在 `~/.rag_nas/config.toml`。`--config` 優先，其次是自訂的 `XDG_CONFIG_HOME/rag/config.toml`；未建立 `~/.rag_nas` 時沿用舊的 `~/.config/rag/config.toml`。`rag config show` 僅輸出來源、HTTPS 位址、認證方式及選填的帳號、權限和到期時間，這些登記資訊不參與授權。Token 從綁定該來源的使用者私有檔讀取，驗證擁有者及權限。工作目錄無權指定來源或讀取憑證。明文 Token 不進入旗標、TOML、資料庫、日誌、錯誤或 Git；日誌僅記操作、階段、狀態碼和安全的計數值。
 
 本機語言依 `--language` → `RAG_LANGUAGE` → 個人設定 → 系統語系 → `zh-Hant`；提供 `zh-Hant`、`zh-Hans`、`en`。明確的裝置偏好用 `Accept-Language` 傳送，未指定則讓服務端採帳戶偏好或英文，依 `Content-Language` 識別實際訊息。改變本次語言不寫帳戶。命令、JSON 欄位、錯誤碼和物件內容保持原值。
 

@@ -92,22 +92,23 @@ func Open(ctx context.Context, dir, origin string, server Metadata, protected []
 // Protect both the configured name and its target, including paths for
 // currently inactive remotes. Neither may be part of a workspace.
 func checkProtected(root string, paths []string) error {
-	inside := func(name string) bool {
-		return name == root || strings.HasPrefix(name, root+string(filepath.Separator))
+	overlaps := func(name string) bool {
+		sep := string(filepath.Separator)
+		return name == root || strings.HasPrefix(name, root+sep) || strings.HasPrefix(root, name+sep)
 	}
 	for _, path := range paths {
 		if path == "" {
 			continue
 		}
 		name, err := filepath.Abs(path)
-		if err != nil || inside(name) {
+		if err != nil || overlaps(name) {
 			return worktree.ErrUnsafe
 		}
 		if !filepath.IsAbs(path) {
 			path = name
 		}
 		resolved, err := resolveProtected(path)
-		if err != nil || inside(resolved) {
+		if err != nil || overlaps(resolved) {
 			return worktree.ErrUnsafe
 		}
 	}

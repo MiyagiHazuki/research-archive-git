@@ -36,8 +36,8 @@ token_file = '%s'
 	if err != nil || cfg.Language != "fr-CA" || cfg.DefaultRemote != "office" || len(cfg.Remotes) != 2 {
 		t.Fatal("failed to load the two configured remotes")
 	}
-	office := Remote{"https://example.org:8443", filepath.Join(dir, "private", "office"), filepath.Join(dir, "roots.pem")}
-	home := Remote{"https://[::1]", absolute, ""}
+	office := Remote{URL: "https://example.org:8443", TokenFile: filepath.Join(dir, "private", "office"), CAFile: filepath.Join(dir, "roots.pem")}
+	home := Remote{URL: "https://[::1]", TokenFile: absolute}
 	if r, err := cfg.Select(""); err != nil || r != office {
 		t.Fatal("default remote or relative paths lost")
 	}
@@ -98,6 +98,11 @@ func TestRejectInvalidConfig(t *testing.T) {
 		"wrong remotes type":   "remotes=[]",
 		"wrong remote type":    "remotes.nas='host'",
 		"unknown nested field": remote + "token='SECRET_MARKER'",
+		"password":             remote + "password='SECRET_MARKER'",
+		"invalid account":      remote + "account='../alice'",
+		"invalid scopes":       remote + "scopes='admin'",
+		"duplicate scope":      remote + "scopes='repo:read,repo:read'",
+		"invalid expiry":       remote + "expires_at='not a date'",
 		"remote case alias":    strings.Replace(remote, "url=", "URL=", 1),
 		"missing token":        "[remotes.nas]\nurl='https://host'",
 		"missing URL":          "[remotes.nas]\ntoken_file='file'",

@@ -4,6 +4,8 @@
 
 > **Agent 設定**：請 Agent 執行 `rag skill`。第一次連線或更換裝置 Token，讀 `rag skill client`；架設新伺服器，讀 `rag skill server`。三份文件都內建在 `rag`，尚未設定帳戶時也能讀取。舊版沒有這個指令時，請讀[倉庫裡的 Skill](skills/research-archive-git/SKILL.md)。
 
+**已配對？** Agent 先執行 `rag --json config show`，確認登記的帳號和 HTTPS 位址，再用 `rag quota` 確認伺服器接受目前的裝置 Token。非互動式終端找不到指令時，試 `~/.local/bin/rag --json config show`。傳檔不用輸入 Linux、SSH 或 NAS 密碼。
+
 **先選一條路。** 已有伺服器和 Token，照下面設定。沒有伺服器，回到專案根目錄執行 `make demo`，或照[本機實作](../nas_server/README.md#local-walkthrough)自己建一個練習帳戶。
 
 如果 Agent 支援從目錄載入 Skill，也可以把[整個 Skill 目錄](skills/research-archive-git)複製到它的技能資料夾。只有新版 `rag` 執行檔時，以下指令可在目前位置建立同樣的目錄，遇到同名目錄會停止：
@@ -20,6 +22,14 @@
 )
 ```
 
+## 設定放在哪裡
+
+預設使用 `~/.rag_nas/config.toml`。`--config FILE` 優先；如果你另外指定了與 `~/.config` 不同的 `XDG_CONFIG_HOME`，則讀取 `$XDG_CONFIG_HOME/rag/config.toml`。尚未建立 `~/.rag_nas` 的舊用戶可繼續使用 `~/.config/rag/config.toml`。已建立的新目錄若有錯誤，請修正該目錄，程式會避免切換到另一個帳戶。
+
+Use `rag --json config show` for saved account details without opening the device token. Confirm live access with `rag quota`. Keep the new `~/.rag_nas` directory private (0700), outside workspaces. Existing XDG profiles remain supported.
+
+如果舊設定能用，無須重新簽發 Token。要搬移時，先確認沒有傳輸、相對路徑指向同一目錄內的檔案、目標不存在，再將整個舊目錄移到 `~/.rag_nas`。保留工作區狀態和原有 HTTPS 位址。請同步更新依賴固定設定路徑的常駐程式。
+
 ## 第一次設定
 
 這裡從含有 `Makefile` 的專案根目錄開始。適用 Linux 或 WSL2，需 Go 1.23 以上、GCC、CGO 和 GNU Make。請把資料和 Token 放在 Linux 檔案系統，例如 WSL 的家目錄。目錄切換需要擴充屬性、`O_TMPFILE` 和 `renameat2` 支援。
@@ -31,16 +41,26 @@ From the project root, build the client and create a private settings directory.
 ```bash
 make build
 export PATH="$PWD/bin:$PATH"
-CFG="${XDG_CONFIG_HOME:-$HOME/.config}/rag"
-mkdir -p "$CFG"
-chmod 700 "$CFG"
-if [[ ! -e "$CFG/config.toml" && ! -L "$CFG/config.toml" ]]; then
-  cp nas_client/rag.example.toml "$CFG/config.toml"
+CFG="$HOME/.rag_nas"
+if [[ -n ${XDG_CONFIG_HOME:-} && $XDG_CONFIG_HOME != "$HOME/.config" ]]; then
+  CFG="$XDG_CONFIG_HOME/rag"
 fi
-echo "$CFG/config.toml"
+(
+  set -eu
+  umask 077
+  [[ $CFG = /* ]]
+  if [[ $CFG == "$HOME/.rag_nas" && -e $HOME/.config/rag/config.toml ]]; then
+    echo 'Existing configuration found. Run rag config show first.' >&2
+    exit 1
+  fi
+  mkdir -p "$(dirname "$CFG")"
+  mkdir -m 700 "$CFG"
+  install -m 600 nas_client/rag.example.toml "$CFG/config.toml"
+  echo "$CFG/config.toml"
+)
 ```
 
-這段指令只在設定檔不存在時複製範例。用文字編輯器開啟最後印出的檔案，例如 `nano "$CFG/config.toml"`。若使用 nano，修改後按 Ctrl+O、Enter 寫入，再按 Ctrl+X 離開。
+這段指令用於全新安裝。若已有設定，先查 `rag config show`，請勿覆蓋原檔。用文字編輯器開啟最後印出的檔案，例如 `nano "$CFG/config.toml"`。若使用 nano，修改後按 Ctrl+O、Enter 寫入，再按 Ctrl+X 離開。
 
 ### 2. 填入伺服器位址
 
@@ -51,6 +71,8 @@ default_remote = "local"
 language = "zh-Hant"
 
 [remotes.local]
+account = "alice"
+scopes = "repo:read,repo:write"
 url = "https://127.0.0.1:8443"
 token_file = "local.token"
 ca_file = "local-ca.pem"
@@ -59,10 +81,15 @@ ca_file = "local-ca.pem"
 | 設定 | 要填什麼 |
 | --- | --- |
 | `url` | 管理員給你的 HTTPS 網址，例如 `https://nas.example.org:8443`。`127.0.0.1` 只適用伺服器就在這台電腦時。不要加 `/api/v1`。 |
+| `account` | 網盤帳號，例如 `alice`。不是伺服器的 SSH 登入名稱。 |
+| `scopes` | 簽發時授予的權限，用逗號分隔。`repo:read` 可下載，上傳需再有 `repo:write`。 |
+| `expires_at` | 簽發時的到期時間，例如 `"2030-01-01T00:00:00Z"`。和帳號、權限一樣可省略。不確定時請省略該行；更換 Token 時同步更新。 |
 | `token_file` | 放 Token 的**檔名**。請勿在 TOML 寫入 Token 本身。 |
 | `ca_file` | 把管理員提供的公開 CA 憑證放到 `$CFG/local-ca.pem`。若系統已信任伺服器，刪除這一行。用戶端不需要伺服器私鑰。 |
 | `default_remote` | 選哪一組設定。`local` 對應 `[remotes.local]`，可用 `rag --remote local quota` 臨時指定。 |
 | `language` | 本機介面語言：`zh-Hant`、`zh-Hans` 或 `en`。 |
+
+`account`、`scopes`、`expires_at` 是給自己和 Agent 查詢的本機記錄。請以管理員提供的值為準。實際權限由伺服器核對 Token。
 
 ### 3. 存放 Token
 

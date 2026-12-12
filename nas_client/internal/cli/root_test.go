@@ -22,6 +22,7 @@ func isolate(t *testing.T) {
 	t.Helper()
 	t.Setenv("RAG_LANGUAGE", "")
 	t.Setenv("LC_ALL", "en_US.UTF-8")
+	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 }
 

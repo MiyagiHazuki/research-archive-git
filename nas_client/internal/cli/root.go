@@ -98,7 +98,7 @@ func (c *cli) commands() *cobra.Command {
 		return c.help(cmd)
 	}})
 	cfg := c.group("config", "config")
-	cfg.AddCommand(&cobra.Command{Use: "validate", Short: "config.validate", Args: cobra.NoArgs,
+	cfg.AddCommand(c.showConfig(), &cobra.Command{Use: "validate", Short: "config.validate", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := c.open(cmd)
 			if err != nil {
@@ -120,16 +120,20 @@ func (c *cli) group(use, key string) *cobra.Command {
 	}}
 }
 
+func (c *cli) profile(cmd *cobra.Command) (string, config.Remote, error) {
+	if cmd.Flags().Changed("config") && c.path == "" || cmd.Flags().Changed("remote") && c.name == "" {
+		return "", config.Remote{}, errArguments
+	}
+	if err := c.prepare(false); err != nil {
+		return "", config.Remote{}, err
+	}
+	return c.settings.Resolve(c.name)
+}
+
 // open prepares a transport without dialing. Validation commands can check a
 // configuration offline, using exactly the same rules as an online command.
 func (c *cli) open(cmd *cobra.Command) (*remote.Client, error) {
-	if cmd.Flags().Changed("config") && c.path == "" || cmd.Flags().Changed("remote") && c.name == "" {
-		return nil, errArguments
-	}
-	if err := c.prepare(false); err != nil {
-		return nil, err
-	}
-	server, err := c.settings.Select(c.name)
+	_, server, err := c.profile(cmd)
 	if err != nil {
 		return nil, err
 	}

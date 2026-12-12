@@ -1,10 +1,14 @@
-# Copy to ~/.config/rag/config.toml. Resolve file paths relative to this file.
+# Copy to ~/.rag_nas/config.toml (directory 0700, file 0600). Paths are relative to it.
 # Keep the token itself out of TOML. It belongs in a private 0600 file.
 default_remote = "local"
 # Optional display preference: en, zh-Hant or zh-Hans.
 language = "en"
 
 [remotes.local]
+# Optional pairing notes for rag config show. Use your NAS account and issued scopes.
+# account = "alice"
+# scopes = "repo:read,repo:write"
+# expires_at = "2030-01-01T00:00:00Z"
 url = "https://127.0.0.1:8443"
 token_file = "local.token"
 # Omit ca_file when the system trust store already trusts this server.

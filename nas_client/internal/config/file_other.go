@@ -7,6 +7,8 @@ import (
 	"os"
 )
 
+func privateDir(os.FileInfo) bool { return false }
+
 func openRegular(path string, private bool) (*os.File, error) {
 	// Token ownership and no-follow guarantees require platform-specific support.
 	if private {

@@ -25,6 +25,11 @@ func openRegular(path string, private bool) (*os.File, error) {
 	return f, nil
 }
 
+func privateDir(info os.FileInfo) bool {
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	return ok && stat.Uid == uint32(os.Geteuid()) && info.Mode() == os.ModeDir|0700
+}
+
 func userPrivate(info os.FileInfo) bool {
 	stat, ok := info.Sys().(*syscall.Stat_t)
 	// A second name could place this credential inside a scanned tree.
