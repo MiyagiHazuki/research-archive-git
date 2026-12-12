@@ -70,6 +70,13 @@ scratch/
 !/nas_client/README.md
 !/nas_client/INTENT.md
 !/nas_client/rag.example.toml
+!/nas_client/skills/
+!/nas_client/skills/embed.go
+!/nas_client/skills/research-archive-git/
+!/nas_client/skills/research-archive-git/SKILL.md
+!/nas_client/skills/research-archive-git/references/
+!/nas_client/skills/research-archive-git/references/server.md
+!/nas_client/skills/research-archive-git/references/client.md
 !/nas_client/go.mod
 !/nas_client/go.sum
 !/nas_client/docs/

@@ -37,7 +37,7 @@ check: fmt-check vet test
 
 fmt-check:
 	@gofmt -l nas_server/cmd nas_server/internal nas_server/migrations nas_server/pkg \
-	  nas_client/cmd nas_client/internal nas_client/migrations nas_client/tests | \
+	  nas_client/cmd nas_client/internal nas_client/migrations nas_client/skills nas_client/tests | \
 	  awk '{ print "Run gofmt on:", $$0; bad=1 } END { exit bad }'
 
 vet:

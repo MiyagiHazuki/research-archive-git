@@ -1,5 +1,6 @@
 {
   "root": "Research Archive Git client",
+  "skill": "Print the embedded agent skill offline: daily use, server installation or client setup",
   "help.usage": "Usage",
   "help.commands": "Commands",
   "help.flags": "Options",

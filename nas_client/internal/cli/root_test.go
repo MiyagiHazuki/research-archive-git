@@ -44,7 +44,9 @@ func TestOfflineHelpAndUsage(t *testing.T) {
 		args     []string
 		includes []string
 	}{
-		{[]string{"--help"}, []string{"Commands:", "repo", "--config"}},
+		{[]string{"--help"}, []string{"Commands:", "repo", "skill", "--config"}},
+		{[]string{"--language=zh-Hant", "help", "skill"}, []string{"內建", "rag skill [server|client]"}},
+		{[]string{"--language=zh-Hans", "skill", "--help"}, []string{"内置", "rag skill [server|client]"}},
 		{[]string{"repo", "list", "--language", "zh-Hant", "--help"}, []string{"每頁", "--cursor", "--remote"}},
 		{[]string{"--language=zh-CN", "help", "repo", "delete"}, []string{"删除", "--confirm", "--json"}},
 	} {
@@ -59,6 +61,7 @@ func TestOfflineHelpAndUsage(t *testing.T) {
 		}
 	}
 	for _, args := range [][]string{
+		{"--json", "skill", "../config.toml"}, {"--json", "skill", "client", "server"},
 		{"--json", "repo", "get", "bad"}, {"repo", "list", "--limit=0", "--json"},
 		{"--json", "--language=xx", "capabilities"}, {"--json", "--language=", "--help"},
 		{"--json", "language", "set", "anything"}, {"--json", "repo", "create", "../bad"},

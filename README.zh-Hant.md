@@ -8,6 +8,21 @@
   <a href="#常見錯誤">排錯</a>
 </p>
 
+> **交給 Agent 安裝** · [讀取 Skill](nas_client/skills/research-archive-git/SKILL.md) · [安裝伺服器](nas_client/skills/research-archive-git/references/server.md) · [連接用戶端](nas_client/skills/research-archive-git/references/client.md)
+>
+> 把下方提示詞貼給 Agent。它會在 NAS 安裝 `ragd`，再用 HTTPS 位址、公開憑證和裝置 Token 設定 `rag`。已有伺服器就直接連線。密碼和 Token 請勿貼進對話。
+
+```text
+請先執行 rag skill。若沒有這個指令，請讀取：
+https://github.com/MiyagiHazuki/research-archive-git/blob/main/nas_client/skills/research-archive-git/SKILL.md
+缺少主機、硬碟、網路或帳戶資訊時，請一次問我。已有 NAS 就沿用，
+否則請安裝 ragd、設定開機自啟，並用指定資料盤儲存檔案。
+接著設定這台電腦的用戶端，用臨時倉庫上傳、下載並比對檔案，只清除本次測試資料。
+最後告訴我連線位址、剩餘容量和接下來可用的指令。不要顯示密碼或 Token。
+```
+
+> **已連線？** 可以直接說：「先讀 `rag skill`，查剩餘容量，再將 `./measurements` 上傳到我的倉庫。」新建用戶或更換 Token 時，Agent 需要伺服器管理權限。
+
 ## 新手指令大全
 
 **第一次用，在專案根目錄輸入 `make demo`。** 它會在你的電腦上開一台臨時伺服器，存兩版資料，再取回第一版。你不需要先有 NAS 或 NAS 帳戶。
@@ -107,6 +122,7 @@ rag log "$REPO" --limit 5
 
 | 我想做什麼 | 照著輸入 | 會發生什麼 |
 | --- | --- | --- |
+| 讓 Agent 讀取操作指南 | `rag skill` | 離線顯示 [Skill](nas_client/skills/research-archive-git/SKILL.md)。`rag skill server` 教你安裝伺服器，`rag skill client` 教你連線或更換 Token。 |
 | 設定檔能用嗎？ | `rag config validate` | 離線檢查網址、Token 檔和信任憑證。通過後再試下一行。 |
 | 能連線、傳檔嗎？ | `rag capabilities` | 連上伺服器。看「資料傳輸」是否已啟用，以及每塊的大小上限。 |
 | 我還能存多少？ | `rag quota` | 看已用、上傳中已預留、可用的位元組和物件數限制。 |

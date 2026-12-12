@@ -1,12 +1,27 @@
 ![Research Archive Git — Versioned storage for research data](docs/assets/archive.svg)
 
 <p align="center">
-  <a href="README.zh-Hant.md#新手指令大全">繁體中文指令大全</a> ·
+  <a href="README.zh-Hant.md">繁體中文指令大全</a> ·
   <a href="#client-commands-rag">Client</a> ·
   <a href="#admin-commands-ragctl">Administration</a> ·
   <a href="#start-the-server-ragd">Server</a> ·
   <a href="#troubleshooting">Troubleshooting</a>
 </p>
+
+> **Set up with an agent** · [Skill](nas_client/skills/research-archive-git/SKILL.md) · [Install the server](nas_client/skills/research-archive-git/references/server.md) · [Connect a client](nas_client/skills/research-archive-git/references/client.md)
+>
+> Give your agent the prompt below. It installs `ragd` on the NAS, then connects `rag` using the server’s HTTPS address, public certificate and a device token. If the NAS is already running, it only needs client setup. Keep passwords and tokens out of the prompt.
+
+```text
+Start with rag skill. If that command is unavailable, read:
+https://github.com/MiyagiHazuki/research-archive-git/blob/main/nas_client/skills/research-archive-git/SKILL.md
+Ask once for missing host, disk, network and account details. Reuse a working NAS;
+otherwise install ragd as a service with the approved storage. Pair this client, test upload
+and download in a disposable repository, compare the files and remove only the test data.
+Report the endpoint, quota and commands I can use next. Never print secrets.
+```
+
+> **Already connected?** Try: “Read `rag skill`, check the quota, then upload `./measurements` to my repository.” For a new user or token rotation the agent needs admin access on the server.
 
 ## Command guide for beginners
 
@@ -113,6 +128,7 @@ Look for the new commit ID and “First run”. For later edits, repeat `status`
 
 | Goal | Example | Result |
 | --- | --- | --- |
+| Give an agent the instructions | `rag skill` | Prints the [Skill](nas_client/skills/research-archive-git/SKILL.md) offline. Use `rag skill server` for installation and `rag skill client` for pairing or token rotation. |
 | Are my settings readable? | `rag config validate` | Checks the URL, token file and CA offline. Test the connection next. |
 | Can I transfer files? | `rag capabilities` | Connects and reports transfer availability and block size limits. |
 | How much space is left? | `rag quota` | Shows used, reserved and available bytes, plus object counts and limits. |

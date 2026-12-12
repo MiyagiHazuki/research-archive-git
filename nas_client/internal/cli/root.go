@@ -108,7 +108,7 @@ func (c *cli) commands() *cobra.Command {
 			return c.result(map[string]bool{"valid": true}, c.text("config.valid"))
 		},
 	})
-	root.AddCommand(cfg, c.capabilities(), c.quota(), c.repos(), c.language())
+	root.AddCommand(cfg, c.capabilities(), c.quota(), c.repos(), c.language(), c.skill())
 	c.addTransfers(root)
 	c.addHistory(root)
 	return root

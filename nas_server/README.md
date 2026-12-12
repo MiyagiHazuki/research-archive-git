@@ -6,6 +6,8 @@
 
 `ragd` owns the metadata database and data volume. `ragctl` talks to the running daemon over a **local Unix socket**. Users access private repositories through the separate HTTPS API with [the `rag` client](../nas_client/README.md).
 
+> For a permanent installation, use the [server skill](../nas_client/skills/research-archive-git/references/server.md) or `rag skill server`. Follow the [client handoff](../nas_client/skills/research-archive-git/references/client.md) to issue a device token and verify the connection.
+
 ## First run
 
 From the repository root, `make demo` builds the tools, launches a disposable daemon and verifies two versions of a dataset. To check a configuration without starting any service:

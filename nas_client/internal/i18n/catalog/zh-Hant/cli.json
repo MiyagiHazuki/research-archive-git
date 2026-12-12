@@ -1,5 +1,6 @@
 {
   "root": "Research Archive Git 用戶端",
+  "skill": "離線顯示內建的 Agent Skill：日常操作、伺服器安裝或用戶端設定",
   "help.usage": "用法",
   "help.commands": "命令",
   "help.flags": "選項",

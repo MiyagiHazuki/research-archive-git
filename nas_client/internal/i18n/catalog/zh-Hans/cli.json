@@ -1,5 +1,6 @@
 {
   "root": "Research Archive Git 客户端",
+  "skill": "离线显示内置的 Agent Skill：日常操作、服务器安装或客户端设置",
   "help.usage": "用法",
   "help.commands": "命令",
   "help.flags": "选项",

@@ -2,7 +2,23 @@
 
 [用戶端指令大全](../README.zh-Hant.md#用戶端指令-rag) · [Client commands](../README.md#client-commands-rag) · [從零開始練習](../nas_server/README.md#local-walkthrough) · [設定範例](rag.example.toml) · [架構設計](docs/CLIENT_ARCHITECTURE.md)
 
+> **Agent 設定**：請 Agent 執行 `rag skill`。第一次連線或更換裝置 Token，讀 `rag skill client`；架設新伺服器，讀 `rag skill server`。三份文件都內建在 `rag`，尚未設定帳戶時也能讀取。舊版沒有這個指令時，請讀[倉庫裡的 Skill](skills/research-archive-git/SKILL.md)。
+
 **先選一條路。** 已有伺服器和 Token，照下面設定。沒有伺服器，回到專案根目錄執行 `make demo`，或照[本機實作](../nas_server/README.md#local-walkthrough)自己建一個練習帳戶。
+
+如果 Agent 支援從目錄載入 Skill，也可以把[整個 Skill 目錄](skills/research-archive-git)複製到它的技能資料夾。只有新版 `rag` 執行檔時，以下指令可在目前位置建立同樣的目錄，遇到同名目錄會停止：
+
+```bash
+(
+  set -eu
+  mkdir research-archive-git
+  cd research-archive-git
+  mkdir references
+  rag skill > SKILL.md
+  rag skill server > references/server.md
+  rag skill client > references/client.md
+)
+```
 
 ## 第一次設定
 
