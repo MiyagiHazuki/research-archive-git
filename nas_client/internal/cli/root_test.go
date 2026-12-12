@@ -45,7 +45,9 @@ func TestOfflineHelpAndUsage(t *testing.T) {
 		args     []string
 		includes []string
 	}{
-		{[]string{"--help"}, []string{"Commands:", "repo", "skill", "--config"}},
+		{[]string{"--help"}, []string{"Commands:", "repo", "skill", "--config", "--timeout DURATION", "1h"}},
+		{[]string{"push", "--language=zh-Hant", "--help"}, []string{"--timeout DURATION", "總時限", "1h"}},
+		{[]string{"--language=zh-Hans", "help", "resume"}, []string{"--timeout DURATION", "总时限", "1h"}},
 		{[]string{"--language=zh-Hant", "help", "skill"}, []string{"內建", "rag skill [server|client]"}},
 		{[]string{"--language=zh-Hans", "skill", "--help"}, []string{"内置", "rag skill [server|client]"}},
 		{[]string{"repo", "list", "--language", "zh-Hant", "--help"}, []string{"每頁", "--cursor", "--remote"}},

@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func must(t *testing.T, err error) {
@@ -45,6 +46,34 @@ func refused(t *testing.T, root string, want error) {
 	}
 	if !errors.Is(err, want) {
 		t.Fatalf("Open error = %v, want %v", err, want)
+	}
+}
+
+func TestRegistryContentionHonorsDeadline(t *testing.T) {
+	base := isolated(t)
+	registry := filepath.Join(base, "state", "rag", "workspaces")
+	must(t, os.MkdirAll(registry, 0700))
+	other, err := os.Open(registry)
+	must(t, err)
+	defer other.Close()
+	must(t, exclusive(other))
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	result := make(chan error, 1)
+	go func() {
+		s, err := OpenChecked(ctx, filepath.Join(base, "target"), nil)
+		if s != nil {
+			s.Close()
+		}
+		result <- err
+	}()
+	select {
+	case err := <-result:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("registry wait: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the blocked lock ignored cancellation")
 	}
 }
 

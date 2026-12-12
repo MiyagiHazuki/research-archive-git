@@ -37,6 +37,7 @@ type Config struct {
 	Path          string
 	Language      string
 	DefaultRemote string
+	Timeout       time.Duration
 	Remotes       map[string]Remote
 }
 
@@ -120,6 +121,13 @@ func parseConfig(data []byte, path string) (Config, error) {
 	cfg := Config{Path: path}
 	for key, value := range doc {
 		switch key {
+		case "timeout":
+			raw, _ := value.(string)
+			duration, err := time.ParseDuration(raw)
+			if err != nil || duration <= 0 {
+				return Config{}, ErrConfig
+			}
+			cfg.Timeout = duration
 		case "language":
 			cfg.Language, _ = value.(string)
 			if len(cfg.Language) > 255 || !languageTag.MatchString(cfg.Language) {

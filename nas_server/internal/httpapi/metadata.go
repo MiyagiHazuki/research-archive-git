@@ -96,6 +96,13 @@ type handler struct {
 
 type routeKey struct{}
 
+// Keep timing metadata separate from the URL, owner and session identifiers.
+type requestRoute struct {
+	name    string
+	started time.Time
+	reset   bool
+}
+
 type endpoint struct {
 	name    string
 	methods []string
@@ -145,7 +152,8 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, notFound("remote.error.route_unknown"))
 		return
 	}
-	r = r.WithContext(context.WithValue(r.Context(), routeKey{}, ep.name))
+	route := &requestRoute{name: ep.name, started: time.Now()}
+	r = r.WithContext(context.WithValue(r.Context(), routeKey{}, route))
 	if !slices.Contains(ep.methods, r.Method) {
 		w.Header().Set("Allow", strings.Join(ep.methods, ", "))
 		h.fail(w, r, methodNotAllowed())
@@ -153,11 +161,19 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// Take a slot before the database lookup, not after reading a body or
 	// decoding a graph. A busy writer must not accumulate queued manifests.
-	if needsSnapshotSlot(ep, r.ContentLength) {
+	snapshot := needsSnapshotSlot(ep, r.ContentLength)
+	if snapshot {
 		if !h.admitSnapshot(w, r) {
 			return
 		}
 		defer func() { <-h.snapshots }()
+	}
+	// net/http starts WriteTimeout before storage work. Even token lookup
+	// can wait behind another reservation on the single SQLite connection.
+	// Pause only the write timer for admitted snapshot routes; header and
+	// body reads stay bounded. respond restores it even on auth failures.
+	if (snapshot || ep == &stagePartRoute) && r.Context().Err() == nil {
+		route.reset = http.NewResponseController(w).SetWriteDeadline(time.Time{}) == nil
 	}
 	grant, ok := h.authenticate(w, r)
 	if !ok {
@@ -629,6 +645,14 @@ func (h *handler) failRetry(w http.ResponseWriter, r *http.Request, e *apiError,
 // selected it; the raw object stream in history.go writes its own headers
 // and carries none of this.
 func (h *handler) respond(w http.ResponseWriter, r *http.Request, status int, body any) {
+	route, _ := r.Context().Value(routeKey{}).(*requestRoute)
+	var elapsed time.Duration
+	if route != nil {
+		elapsed = time.Since(route.started)
+		if route.reset && r.Context().Err() == nil {
+			_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(responseWriteTimeout))
+		}
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	negotiated(w.Header(), i18n.FromContext(r.Context()))
@@ -642,16 +666,17 @@ func (h *handler) respond(w http.ResponseWriter, r *http.Request, status int, bo
 		slog.String("method", logMethod(r.Method)),
 		slog.String("route", routeLabel(r)),
 		slog.Int("status", status),
+		slog.Int64("duration_ms", elapsed.Milliseconds()),
 		slog.String("language", i18n.FromContext(r.Context())),
 	)
 }
 
 func routeLabel(r *http.Request) string {
-	name, _ := r.Context().Value(routeKey{}).(string)
-	if name == "" {
+	route, _ := r.Context().Value(routeKey{}).(*requestRoute)
+	if route == nil {
 		return "unmatched"
 	}
-	return name
+	return route.name
 }
 
 // logMethod keeps arbitrary client-supplied method names out of the log.

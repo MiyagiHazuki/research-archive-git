@@ -50,12 +50,13 @@ func (p *pushServer) CreatePush(_ context.Context, id string, in protocol.Create
 }
 func (p *pushServer) GetPush(context.Context, string) (protocol.Session, error) {
 	p.gets++
-	if p.session.State == "VERIFYING" {
+	if p.session.State == "VERIFYING" && (p.mode != "async" || p.gets > 30) {
 		p.commit()
 	}
 	return p.session, nil
 }
 func (p *pushServer) RenewPush(context.Context, string) (protocol.Session, error) {
+	p.session.ExpiresNS = time.Now().Add(30 * time.Minute).UnixNano()
 	return p.session, nil
 }
 func (p *pushServer) AbortPush(context.Context, string) (protocol.Session, error) {
@@ -86,6 +87,9 @@ func (p *pushServer) Reserve(context.Context, string, protocol.Seal) (protocol.S
 		return protocol.Session{}, &protocol.APIError{Status: 507, Code: "quota_exceeded"}
 	}
 	p.session.State = "RESERVED"
+	if p.mode == "near expiry" {
+		p.session.ExpiresNS = time.Now().Add(time.Minute).UnixNano()
+	}
 	return p.session, nil
 }
 func (p *pushServer) Missing(context.Context, string, string, int) (protocol.MissingPage, error) {
@@ -106,6 +110,9 @@ func (p *pushServer) commit() {
 }
 func (p *pushServer) Finalize(context.Context, string) (protocol.Session, error) {
 	p.finalizes++
+	if p.mode == "near expiry" && time.Until(time.Unix(0, p.session.ExpiresNS)) < 15*time.Minute {
+		return protocol.Session{}, errors.New("verification started without a fresh lease")
+	}
 	if len(p.missing) != 0 {
 		return protocol.Session{}, errors.New("premature finalize")
 	}
@@ -132,7 +139,7 @@ func (p *pushServer) Finalize(context.Context, string) (protocol.Session, error)
 }
 
 func TestPushReconciliation(t *testing.T) {
-	for _, mode := range []string{"lost create", "interrupted", "async", "lost finalize", "crash after commit", "conflict", "quota", "wrong result"} {
+	for _, mode := range []string{"lost create", "interrupted", "async", "near expiry", "lost finalize", "crash after commit", "conflict", "quota", "wrong result"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := context.Background()
 			t.Setenv("XDG_STATE_HOME", t.TempDir())
@@ -197,7 +204,10 @@ func TestPushReconciliation(t *testing.T) {
 			if mode == "lost create" && server.opened != 2 {
 				t.Fatal("did not replay create")
 			}
-			if (mode == "async" || mode == "lost finalize") && server.gets != 1 {
+			if mode == "async" && server.gets != 31 {
+				t.Fatal("verification did not continue past the former 30-poll cutoff")
+			}
+			if mode == "lost finalize" && server.gets != 1 {
 				t.Fatal("did not reconcile using original session")
 			}
 		})

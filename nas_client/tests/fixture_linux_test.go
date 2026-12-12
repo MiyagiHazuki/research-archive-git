@@ -33,6 +33,7 @@ var repoID = regexp.MustCompile(`^[0-9a-f]{32}$`)
 type cliFixture struct {
 	dir, addr, user string
 	pid             int
+	commandTimeout  time.Duration
 	env             []string
 	secrets         [][]byte
 	stop            func()
@@ -41,6 +42,11 @@ type cliFixture struct {
 // newCLI starts an isolated ragd and selects alice's local profile. Subsequent
 // t.TempDir worktrees are siblings of the CLI working directory and its state.
 func newCLI(t *testing.T, withVolume bool) *cliFixture {
+	t.Helper()
+	return newCLIWithTimeout(t, withVolume, 10*time.Second)
+}
+
+func newCLIWithTimeout(t *testing.T, withVolume bool, timeout time.Duration) *cliFixture {
 	t.Helper()
 	t.Setenv("TMPDIR", "/tmp") // Linux permissions and Unix sockets, including under WSL.
 	dir := t.TempDir()
@@ -63,7 +69,7 @@ func newCLI(t *testing.T, withVolume bool) *cliFixture {
 		t.Fatal(err)
 	}
 	// Whitelist the runtime environment: no inherited proxies, settings or credentials.
-	f := &cliFixture{dir: dir, env: []string{
+	f := &cliFixture{dir: dir, commandTimeout: timeout, env: []string{
 		"HOME=" + dir, "XDG_CONFIG_HOME=" + dir, "XDG_STATE_HOME=" + dir + "/state", "TMPDIR=" + dir, "LANG=C",
 	}}
 	f.addr = f.startServer(t, withVolume)
@@ -115,7 +121,7 @@ func (f *cliFixture) checkLeaks(t *testing.T, output []byte) {
 // Both CLIs emit a single JSON envelope. Never echo subprocess output on failure.
 func (f *cliFixture) run(t *testing.T, binary string, exit int, args ...string) object {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), f.commandTimeout)
 	defer cancel()
 	flags := []string{"--config", f.dir + "/config.toml", "--json"}
 	if binary == "ragctl" {
@@ -219,7 +225,7 @@ func (f *cliFixture) startServer(t *testing.T, withVolume bool) string {
 	if withVolume {
 		args = append(args, dataVolume(t, dir+"/data")...)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), max(time.Minute, 2*f.commandTimeout))
 	t.Cleanup(cancel)
 	cmd := exec.CommandContext(ctx, dir+"/ragd", args...)
 	log, err := os.OpenFile(dir+"/ragd.log", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)

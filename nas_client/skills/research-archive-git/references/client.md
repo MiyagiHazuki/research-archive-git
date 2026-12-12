@@ -21,6 +21,8 @@ Keep the configuration and state outside the folders to upload. If a state direc
 
 New profiles live in `~/.rag_nas` (0700). Keep `config.toml`, `nas.token` and `nas.pem` private (0600). The account is the NAS username, independent of the SSH login. `--config FILE` takes precedence. A custom `XDG_CONFIG_HOME` other than `~/.config` selects its own `rag/config.toml`. When `~/.rag_nas` is absent the old `~/.config/rag/config.toml` still works. Reuse a legacy profile rather than shadowing it with another account.
 
+For large datasets, optionally put `timeout = "2h"` at the top of the client TOML, before any section. Keep this preference on token rotation. Use `--timeout 3h` for a single command instead of editing the file when possible.
+
 ## Account and trust
 
 1. Confirm the server host and client independently. Obtain the HTTPS origin, **without** `/api/v1`, and the trusted public certificate or CA from the administrator. Compare `openssl x509 -in server.pem -noout -fingerprint -sha256` on both ends over a trusted channel. Never fetch a certificate blindly from an unauthenticated endpoint. The private key stays on the server.
@@ -73,7 +75,7 @@ SCOPES=repo:read,repo:write
       [[ $(stat -c %a:%h "$cfg/nas.token") = 600:1 ]]
       [[ -f $cfg/config.toml && ! -L $cfg/config.toml && -O $cfg/config.toml ]]
       rag --config "$cfg/config.toml" --json config show >/dev/null
-      grep -Ev '^(expires_at|language) = ' "$cfg/config.toml" > "$tmp/current.toml"
+      grep -Ev '^(expires_at|language|timeout) = ' "$cfg/config.toml" > "$tmp/current.toml"
       cmp -s "$tmp/config.toml" "$tmp/current.toml"
       grep -v '^expires_at = ' "$cfg/config.toml" > "$tmp/config.toml"
       cmp -s "$tmp/nas.pem" "$cfg/nas.pem"

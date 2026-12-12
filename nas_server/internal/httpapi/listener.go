@@ -22,6 +22,10 @@ type TLSConfig struct{ Address, CertFile, KeyFile string }
 const maxConnections = 64
 const concurrentRequests = 16
 
+// Ordinary requests and the actual write of a completed snapshot response
+// share this bound. Slow readers cannot hold a snapshot slot indefinitely.
+const responseWriteTimeout = 2 * time.Minute
+
 // Transport for interrupting one canceled HTTP/1 request. Its TLS close
 // notification can otherwise block again on an already full send buffer.
 type transportKey struct{}
@@ -83,7 +87,7 @@ func Listen(cfg TLSConfig, h http.Handler) (*HTTPS, error) {
 	})
 	srv := &http.Server{
 		ConnContext: withTransport, Handler: bounded, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 2 * time.Minute,
-		WriteTimeout: 2 * time.Minute, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10,
+		WriteTimeout: responseWriteTimeout, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10,
 		TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{cert}},
 		// net/http's diagnostic strings can contain unauthenticated network input.
 		ErrorLog: log.New(io.Discard, "", 0),

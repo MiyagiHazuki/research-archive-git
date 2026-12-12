@@ -167,6 +167,12 @@ Use separate directories for the database and file data. Provision a fresh volum
 
 The [systemd unit](deployments/ragd.service) expects a dedicated `ragd` account, membership in `rag-admin`, a binary at `/usr/local/bin/ragd`, and `/etc/ragd/ragd.toml`. Its writable data path is `/srv/rag-data`. On cgroup v2 the unit sets `MemoryHigh=384M` and `MemoryMax=512M`. Running the binary directly applies its Go and SQLite memory settings; the systemd limits require the unit.
 
+## Upload timings
+
+Use `journalctl -u ragd -o cat --since "15 min ago" | grep -F 'route=pushes.'` on the server. Each JSON response records `duration_ms` from routing to response preparation, including admission, authentication and storage. Compare `pushes.manifest`, `pushes.reserve` and `pushes.finalize`. Block uploads (`pushes.objects`) overlap: measure end-to-end time on the client instead of adding block durations. These logs omit filenames and token values.
+
+The client’s `--timeout` sets its own command deadline. Server header/body timeouts, bounded admission and the renewable 30-minute session lease remain separate. The server starts the response write budget for an admitted snapshot route after its database wait and processing. Header and request body limits still apply. If a session has already expired, inspect the workspace and server state before starting again.
+
 ## Operations
 
 With the default socket and an authorized local account:

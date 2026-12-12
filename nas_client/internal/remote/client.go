@@ -28,8 +28,10 @@ var (
 )
 
 const (
-	apiPrefix       = "/api/v1"
-	exchangeTimeout = 30 * time.Second
+	apiPrefix = "/api/v1"
+	// DefaultTimeout bounds a command, or one exchange for callers that
+	// have not supplied their own deadline.
+	DefaultTimeout = time.Hour
 	// A full page of 256 repositories, including names, owners and HEADs,
 	// takes less than 72 KiB in the server's compact JSON encoding.
 	maxReplyBytes = 128 << 10
@@ -57,7 +59,6 @@ func New(origin, token, language string, roots *x509.CertPool) (*Client, error) 
 			ForceAttemptHTTP2:      true,
 			DisableCompression:     true,
 			TLSHandshakeTimeout:    10 * time.Second,
-			ResponseHeaderTimeout:  15 * time.Second,
 			IdleConnTimeout:        30 * time.Second,
 			MaxResponseHeaderBytes: 32 << 10,
 		},
@@ -90,10 +91,19 @@ func (c *Client) exchange(ctx context.Context, method, path string, input any, s
 // on a reused connection or an empty mutation over HTTP/2.
 func emptyBody() io.Reader { return io.NopCloser(http.NoBody) }
 
+// The caller's deadline covers the wait for headers and the entire body.
+// A separate transport timer would silently cut short a longer --timeout.
+func exchangeContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	if _, ok := ctx.Deadline(); ok {
+		return context.WithCancel(ctx)
+	}
+	return context.WithTimeout(ctx, DefaultTimeout)
+}
+
 // send consumes and closes the JSON reply. Only the status and headers are
 // available to callers. The endpoint bounds any raw request before calling.
 func (c *Client) send(ctx context.Context, method, path string, body io.Reader, contentType string, out any, statuses ...int) (*http.Response, error) {
-	ctx, cancel := context.WithTimeout(ctx, exchangeTimeout)
+	ctx, cancel := exchangeContext(ctx)
 	defer cancel()
 	req, err := c.newRequest(ctx, method, path, body, contentType, "application/json")
 	if err != nil {

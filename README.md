@@ -149,6 +149,8 @@ Names use 1–64 ASCII letters, digits or `. _ -` and start with a letter or dig
 
 ### Upload, download and resume
 
+**Large project?** Allow up to three hours with `rag push ./data --timeout 3h`. The default is **one hour per command**, shared by scanning, requests, retries and final verification. Put `timeout = "2h"` above the first section in `config.toml` to change the default. A command-line value takes priority. Use a positive duration with units: `45m`, `90m` or `2h30m`. The flag works before or after the command, including `rag --timeout 2h pull ./copy`.
+
 | Goal | Example | Result |
 | --- | --- | --- |
 | Start with local files | `rag init "$REPO" ./data` | Links an existing folder to an **empty** repository. Upload separately. |
@@ -332,6 +334,7 @@ Add `--json`, for example `rag --json status ./data`. Look for `error.code` on f
 | `transfers_disabled` | Ask the admin to check volume settings. Listing repositories works even without file transfers. |
 | `destination_exists` | Pick a new destination for clone or export. To update an existing linked copy, use `pull`. |
 | `local_changes` / `head_conflict` | Keep your folder. Run `rag clone "$REPO" ./latest`, copy in the edits you need and run `rag push ./latest`. |
+| `timeout` (exit 5) | Run `rag status ./data` first. If pending, use `rag resume ./data --timeout 3h` at the original path. A lost final reply may hide a successful commit. |
 | `pending_transfer` / `restore_pending` | Check `rag status ./data`, then use `rag resume ./data`. Reconcile an interrupted restore before requesting another. |
 | `quota_exceeded` / `insufficient_storage` | Check account limits with `rag quota` for the first. Ask an admin to check physical space with `ragctl storage stats` for the second. |
 | `ragctl status` unavailable | Check that `ragd` is running, the socket paths agree and your Linux account belongs to the admin group. |
@@ -352,6 +355,7 @@ Run these in the project root, where `Makefile` lives. Run `make deps` before te
 | `make test` | Run local package and integration tests for both modules. |
 | `make check` | Check formatting, vet and test before submitting changes. |
 | `make race` | Run the suite with the Go race detector. |
+| `make upload-bench` | Time a synthetic 3,770-file push and its server phases over loopback. Allow 4 GiB free. |
 | `make memory` | Measure peak server memory during 16 parallel manifest uploads. Allow several hundred MiB of temporary disk. |
 | `make clean` | Remove the three built binaries, leaving your datasets in place. |
 

@@ -146,7 +146,6 @@ func (c *Coordinator) sendPush(ctx context.Context, caps protocol.Capabilities, 
 		s, err = client.AbortPush(ctx, s.ID)
 	}
 	sid := c.record.Pending.SID
-	lookup := func() (protocol.Session, error) { return client.GetPush(ctx, sid) }
 	for attempts := 0; err == nil; {
 		if err = c.checkPush(s); err != nil {
 			return Result{}, err
@@ -164,7 +163,7 @@ func (c *Coordinator) sendPush(ctx context.Context, caps protocol.Capabilities, 
 			if abort {
 				return Result{}, ErrPending
 			}
-			s, err = c.pollPush(ctx, lookup)
+			s, err = c.pollPush(ctx, client, sid)
 		case "CREATED", "RESERVED", "UPLOADING":
 			if abort || attempts >= 4 {
 				return Result{}, ErrPending
@@ -180,7 +179,8 @@ func (c *Coordinator) sendPush(ctx context.Context, caps protocol.Capabilities, 
 
 func (c *Coordinator) pushAttempt(ctx context.Context, client Pushes, caps protocol.Capabilities, s protocol.Session, attempt int) (protocol.Session, error) {
 	sid := s.ID
-	err := c.withLease(ctx, s, caps.LeaseSeconds, func(ctx context.Context) (protocol.Session, error) { return client.RenewPush(ctx, sid) }, func(ctx context.Context) error {
+	renew := func(ctx context.Context) (protocol.Session, error) { return client.RenewPush(ctx, sid) }
+	err := c.withLease(ctx, s, caps.LeaseSeconds, renew, func(ctx context.Context) error {
 		if s.State == "CREATED" {
 			reserved, e := c.stage(ctx, client)
 			if e != nil {
@@ -194,6 +194,15 @@ func (c *Coordinator) pushAttempt(ctx context.Context, client Pushes, caps proto
 		return c.uploadMissing(ctx, client, min(caps.MaxListLimit, protocol.DefaultListLimit))
 	})
 	if err != nil || (s.State != "RESERVED" && s.State != "UPLOADING") {
+		return s, err
+	}
+	// Finalize takes an exclusive session gate. Once the background renewer
+	// has stopped, give verification a full lease, independent of clock skew.
+	s, err = retry(ctx, c.policy, func() (protocol.Session, error) { return renew(ctx) })
+	if err != nil {
+		return s, err
+	}
+	if err = c.checkPush(s); err != nil || s.State != "RESERVED" && s.State != "UPLOADING" {
 		return s, err
 	}
 	s, err = client.Finalize(ctx, sid)
@@ -215,9 +224,17 @@ func (c *Coordinator) pushAttempt(ctx context.Context, client Pushes, caps proto
 	return retry(ctx, c.policy, func() (protocol.Session, error) { return client.GetPush(ctx, sid) })
 }
 
-func (c *Coordinator) pollPush(ctx context.Context, lookup func() (protocol.Session, error)) (protocol.Session, error) {
-	for n := 0; n < 30; n++ {
-		if err := c.policy.wait(ctx, time.Second); err != nil {
+func (c *Coordinator) pollPush(ctx context.Context, p Pushes, sid string) (protocol.Session, error) {
+	if _, bounded := ctx.Deadline(); !bounded {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, remote.DefaultTimeout)
+		defer cancel()
+	}
+	lookup := func() (protocol.Session, error) { return p.GetPush(ctx, sid) }
+	// VERIFYING is progress, not a failed request. Back off to one poll
+	// every five seconds and keep the original command deadline.
+	for delay := time.Second; ; delay = min(2*delay, 5*time.Second) {
+		if err := c.policy.wait(ctx, delay); err != nil {
 			return protocol.Session{}, err
 		}
 		s, err := retry(ctx, c.policy, lookup)
@@ -228,7 +245,6 @@ func (c *Coordinator) pollPush(ctx context.Context, lookup func() (protocol.Sess
 			return s, err
 		}
 	}
-	return protocol.Session{}, ErrPending
 }
 
 func (c *Coordinator) stage(ctx context.Context, p Pushes) (protocol.Session, error) {
@@ -255,6 +271,9 @@ func (c *Coordinator) stage(ctx context.Context, p Pushes) (protocol.Session, er
 }
 
 func (c *Coordinator) uploadMissing(ctx context.Context, p Pushes, limit int) error {
+	// Overlap hashing and network I/O with durable publication on the NAS,
+	// while leaving most of its 16 request slots for renewals and other users.
+	const uploadWorkers = 4
 	sid := c.record.Pending.SID
 	cursor := ""
 	for {
@@ -262,7 +281,7 @@ func (c *Coordinator) uploadMissing(ctx context.Context, p Pushes, limit int) er
 		if err != nil {
 			return err
 		}
-		err = blocks(ctx, page.Missing, func(ctx context.Context, id objectfmt.ID) error {
+		err = blocks(ctx, page.Missing, uploadWorkers, func(ctx context.Context, id objectfmt.ID) error {
 			d, path, offset, err := c.store.Object(ctx, id)
 			if err != nil && !errors.Is(err, state.ErrNotFound) {
 				return err
@@ -290,12 +309,12 @@ func (c *Coordinator) uploadMissing(ctx context.Context, p Pushes, limit int) er
 }
 
 // A fixed worker count bounds live block buffers and cancels peers on error.
-func blocks(ctx context.Context, ids []objectfmt.ID, fn func(context.Context, objectfmt.ID) error) error {
+func blocks(ctx context.Context, ids []objectfmt.ID, workers int, fn func(context.Context, objectfmt.ID) error) error {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	var wg sync.WaitGroup
 	jobs := make(chan objectfmt.ID)
-	for range min(2, len(ids)) {
+	for range min(workers, len(ids)) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()

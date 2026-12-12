@@ -88,6 +88,7 @@ ca_file = "local-ca.pem"
 | `ca_file` | 把管理員提供的公開 CA 憑證放到 `$CFG/local-ca.pem`。若系統已信任伺服器，刪除這一行。用戶端不需要伺服器私鑰。 |
 | `default_remote` | 選哪一組設定。`local` 對應 `[remotes.local]`，可用 `rag --remote local quota` 臨時指定。 |
 | `language` | 本機介面語言：`zh-Hant`、`zh-Hans` 或 `en`。 |
+| `timeout` | 選填，放在 `[remotes.local]` **之前**。例如 `timeout = "2h"`。省略時每次命令預設 1 小時。 |
 
 `account`、`scopes`、`expires_at` 是給自己和 Agent 查詢的本機記錄。請以管理員提供的值為準。實際權限由伺服器核對 Token。
 
@@ -120,6 +121,14 @@ rag quota
 第一條只讀本機設定和憑證。第二條才連上伺服器，應看到「資料傳輸: 已啟用」或 `Transfers: enabled`。第三條會顯示帳戶剩餘容量。
 
 The first command checks local files. The second tests HTTPS and transfer availability. The last shows your quota.
+
+## 大型傳輸與逾時
+
+`rag push ./data --timeout 3h` 可以讓這次上傳用三小時。`rag --timeout 90m pull ./copy` 讓下載用 90 分鐘。`--timeout` 優先於設定檔；`0`、負數或沒有單位的數字會被拒絕。建立 TCP 連線和 TLS 握手仍各有 10 秒上限，長時間傳輸會在背景續租。
+
+若逾時，先用 `rag status ./data` 檢查。看到待處理的傳輸就用 `rag resume ./data --timeout 3h`。若掃描期間就逾時，尚未建立傳輸，確認狀態後再執行原命令。`clone` 和 `export` 續傳時要填原本的目的地。
+
+The default one-hour budget covers the whole operation, including retries. Override it per invocation with `--timeout 2h30m` or set a top-level `timeout = "2h"`. A timeout returns exit 5 and JSON code `timeout`. Check status before resuming; each invocation gets a fresh budget.
 
 ## 接下來做什麼
 

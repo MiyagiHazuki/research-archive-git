@@ -28,6 +28,10 @@ For a full install, do the first two rows in order, then the round trip below. I
 
 On the client run `rag config validate` (local files), `rag capabilities` (authenticated HTTPS), `rag quota` and `rag repo list`. Require `transfers_enabled: true` before file operations. With several profiles, use the same `--remote NAME` throughout. For scripts use `rag --json …`, check the exit status and read `data` or `error.code`. Use `rag COMMAND --help` for installed syntax.
 
+## Large transfers
+
+Budget one hour for the entire command by default. Use `rag push ./data --timeout 3h` or `rag --timeout 2h30m pull ./copy` for a longer run. The flag overrides the global `timeout = "2h"` above all TOML sections. Allow the enclosing terminal tool enough time too. If the CLI returns `timeout` (exit 5), inspect `rag status DIR`. For pending work, run `rag resume DIR --timeout 3h` with the original path instead of starting another transfer. Check the remote HEAD after an uncertain commit.
+
 ## Work with real files
 
 Set `REPO` to the full ID from `rag --json repo list` (`data.repos[].id`) or `rag --json repo create NAME` (`data.id`). Set `COMMIT` to a full version ID from `rag log "$REPO"`. Quote paths. Keep configuration, keys and workspaces separate. Hidden files are included even when Git ignores them. Check the intended folder and contents before a push.

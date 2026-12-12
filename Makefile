@@ -12,7 +12,7 @@ CLIENT_PACKAGES := ./...
 GOVULNCHECK ?= go run golang.org/x/vuln/cmd/govulncheck@v1.11.0
 OFFLINE := env GOPROXY=off GONOPROXY=none GOVCS='*:off'
 
-.PHONY: help deps build demo test race memory vet fmt-check check security clean
+.PHONY: help deps build demo test race memory upload-bench vet fmt-check check security clean
 help:
 	@printf '%s\n' \
 	  'make deps       Download the dependencies pinned in both Go modules' \
@@ -22,6 +22,7 @@ help:
 	  'make security   Verify modules and check known Go advisories (online)' \
 	  'make race       Run local tests with the race detector' \
 	  'make memory     Exercise 16 concurrent manifest uploads locally' \
+	  'make upload-bench  Time a local 3,770-file upload (allow 4 GiB free)' \
 	  'make clean      Remove the three binaries built here'
 
 deps:
@@ -63,6 +64,9 @@ test:
 
 memory:
 	$(OFFLINE) RAG_MEMORY_LOAD=1 go -C nas_client test -mod=readonly -count=1 -v -run '^TestDaemonManifestMemory$$' ./tests
+
+upload-bench:
+	$(OFFLINE) RAG_UPLOAD_BENCH=1 go -C nas_client test -mod=readonly -count=1 -timeout 15m -v -run '^TestLargeProjectPush$$' ./tests
 
 clean:
 	rm -f bin/rag bin/ragd bin/ragctl

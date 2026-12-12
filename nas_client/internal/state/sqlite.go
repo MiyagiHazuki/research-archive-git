@@ -31,7 +31,7 @@ type Store struct {
 }
 
 // Open reserves a workspace without additional caller-specific path checks.
-func Open(root string) (*Store, error) { return OpenChecked(root, nil) }
+func Open(root string) (*Store, error) { return OpenChecked(context.Background(), root, nil) }
 
 // Close releases the database before the lock. Finish all operations first.
 func (s *Store) Close() error {

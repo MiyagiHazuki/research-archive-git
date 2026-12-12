@@ -32,6 +32,8 @@ go -C nas_server test -mod=readonly ./internal/httpapi
 
 For changes to buffering, admission or SQLite, also run `make memory`. It sends 16 large manifests to a disposable local daemon, reads its peak RSS from `/proc`, and checks that one snapshot can be committed. It uses several hundred MiB of temporary disk space. Report the workload, platform and measured peak together.
 
+For push or query changes, `make upload-bench` measures a synthetic 3,770-file upload (1,245,841,740 bytes) including local scanning and finalization. It uses a temporary loopback server, checks the resulting HEAD and quota, and reports phase timings and daemon peak RSS. Allow 4 GiB free under `/tmp`. Compare builds on the same filesystem; disk sync latency and network throughput vary by host.
+
 ## Before opening a pull request
 
 1. Add a regression case for changed behavior, format Go code with `gofmt`, and run `make check`.

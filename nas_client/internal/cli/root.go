@@ -9,6 +9,7 @@ import (
 	"io"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -19,6 +20,7 @@ import (
 
 type options struct {
 	path, name string
+	timeout    string
 	languages  []string
 	json       bool
 }
@@ -26,6 +28,7 @@ type options struct {
 func (o *options) bind(f *pflag.FlagSet) {
 	f.StringVar(&o.path, "config", "", "flag.config")
 	f.StringVar(&o.name, "remote", "", "flag.remote")
+	f.StringVar(&o.timeout, "timeout", "", "flag.timeout")
 	f.StringArrayVar(&o.languages, "language", nil, "flag.language")
 	f.BoolVar(&o.json, "json", false, "flag.json")
 }
@@ -35,6 +38,7 @@ type cli struct {
 	out          io.Writer
 	lang, accept string
 	settings     config.Config
+	limit        time.Duration
 	helpErr      error
 }
 
@@ -88,6 +92,16 @@ func (c *cli) commands() *cobra.Command {
 	root.SilenceErrors, root.SilenceUsage = true, true
 	root.CompletionOptions.DisableDefaultCmd = true
 	c.options.bind(root.PersistentFlags())
+	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
+		if cmd.Flags().Changed("timeout") {
+			limit, err := time.ParseDuration(c.timeout)
+			if err != nil || limit <= 0 {
+				return errTimeout
+			}
+			c.limit = limit
+		}
+		return nil
+	}
 	root.PersistentFlags().BoolP("help", "h", false, "help.short")
 	root.SetHelpFunc(func(cmd *cobra.Command, _ []string) { c.helpErr = c.help(cmd) })
 	root.SetHelpCommand(&cobra.Command{Use: "help [command]", Short: "help.short", RunE: func(_ *cobra.Command, args []string) error {
@@ -144,6 +158,19 @@ func (c *cli) open(cmd *cobra.Command) (*remote.Client, error) {
 	return remote.New(server.URL, token, c.accept, roots)
 }
 
+// Start one budget after local settings are loaded. Subrequests, backoff,
+// lease renewal and verification polling all inherit its remaining time.
+func (c *cli) operationContext(parent context.Context) (context.Context, context.CancelFunc) {
+	limit := c.limit
+	if limit == 0 {
+		limit = c.settings.Timeout
+	}
+	if limit == 0 {
+		limit = remote.DefaultTimeout
+	}
+	return context.WithTimeout(parent, limit)
+}
+
 type action func(context.Context, *remote.Client) error
 
 func (c *cli) request(cmd *cobra.Command, run action) error {
@@ -152,7 +179,9 @@ func (c *cli) request(cmd *cobra.Command, run action) error {
 		return err
 	}
 	defer client.Close()
-	return run(cmd.Context(), client)
+	ctx, cancel := c.operationContext(cmd.Context())
+	defer cancel()
+	return run(ctx, client)
 }
 
 func (c *cli) help(cmd *cobra.Command) error {
@@ -188,7 +217,7 @@ func (c *cli) help(cmd *cobra.Command) error {
 			name = "-" + f.Shorthand + ", " + name
 		}
 		if f.NoOptDefVal == "" {
-			value := map[string]string{"config": "FILE", "remote": "NAME", "language": "TAG", "limit": "N", "cursor": "ID", "message": "TEXT"}[f.Name]
+			value := map[string]string{"config": "FILE", "remote": "NAME", "timeout": "DURATION", "language": "TAG", "limit": "N", "cursor": "ID", "message": "TEXT"}[f.Name]
 			name += " " + value
 		}
 		fmt.Fprintf(tw, "  %s\t%s\n", name, c.text(f.Usage))
@@ -202,6 +231,7 @@ func (c *cli) help(cmd *cobra.Command) error {
 
 var (
 	errArguments = errors.New("invalid_argument")
+	errTimeout   = errors.New("invalid_timeout")
 	errLanguage  = errors.New("unsupported_language")
 	errRepoID    = errors.New("invalid_repository_id")
 	errName      = errors.New("invalid_repository_name")

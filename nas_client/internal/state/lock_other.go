@@ -11,7 +11,7 @@ import (
 )
 
 // OpenChecked requires Linux descriptor-relative access, flock and SQLite via cgo.
-func OpenChecked(root string, check func(string) error) (*Store, error) {
+func OpenChecked(ctx context.Context, root string, check func(string) error) (*Store, error) {
 	return nil, fmt.Errorf("%w: local state requires Linux with cgo", ErrUnsafe)
 }
 

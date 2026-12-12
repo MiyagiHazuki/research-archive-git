@@ -3,6 +3,8 @@
 default_remote = "local"
 # Optional display preference: en, zh-Hant or zh-Hans.
 language = "en"
+# Optional total time per operation (default 1h). Override with --timeout 3h.
+# timeout = "2h"
 
 [remotes.local]
 # Optional pairing notes for rag config show. Use your NAS account and issued scopes.

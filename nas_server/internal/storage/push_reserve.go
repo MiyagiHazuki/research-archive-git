@@ -482,13 +482,16 @@ func verifyClosure(ctx context.Context, tx *sql.Tx, session transaction.Session)
 	if _, err := tx.ExecContext(ctx, `CREATE TEMP TABLE reach(id TEXT PRIMARY KEY NOT NULL, kind INTEGER NOT NULL, depth INTEGER NOT NULL) WITHOUT ROWID`); err != nil {
 		return err
 	}
+	// Keep the current walk row on the outside of this SQLite join. With
+	// edges first, every visited object can rescan the entire session instead
+	// of seeking its (session, source) prefix in the primary key.
 	if _, err := tx.ExecContext(ctx, `INSERT INTO reach(id, kind, depth)
 		SELECT id, max(kind), max(depth) FROM (
 			WITH RECURSIVE walk(id, kind, depth) AS (
 				SELECT id, kind, 0 FROM leases WHERE session=? AND id=?
 				UNION
 				SELECT e.target, e.kind, w.depth + (e.kind = 3)
-				FROM walk w JOIN staged_edges e ON e.session = ? AND e.source = w.id
+				FROM walk w CROSS JOIN staged_edges e ON e.session = ? AND e.source = w.id
 				WHERE w.depth < ?
 			) SELECT id, kind, depth FROM walk) GROUP BY id`, sid, session.Target, sid, walkDepthCap); err != nil {
 		return err

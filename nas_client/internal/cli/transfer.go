@@ -70,7 +70,6 @@ func (c *cli) workspace(cmd *cobra.Command, dir string, run func(context.Context
 	if dir == "" {
 		return errArguments
 	}
-	ctx := cmd.Context()
 	var server transfer.Metadata
 	var origin string
 	if cmd.Name() == "status" {
@@ -89,6 +88,8 @@ func (c *cli) workspace(cmd *cobra.Command, dir string, run func(context.Context
 		}
 		server, origin = client, selected.URL
 	}
+	ctx, cancel := c.operationContext(cmd.Context())
+	defer cancel()
 	co, err := transfer.Open(ctx, dir, origin, server, c.protectedFiles())
 	if err != nil {
 		return errors.Join(transfer.ErrLocal, err)

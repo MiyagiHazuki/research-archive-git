@@ -143,6 +143,8 @@ rag log "$REPO" --limit 5
 
 ### 上傳、下載和續傳
 
+**大型專案可以這樣傳：** `rag push ./data --timeout 3h`。預設每次命令最多 **1 小時**，掃描、請求、重試和最後確認共用這段時間。想固定改成兩小時，在 `config.toml` 第一個區段之前加上 `timeout = "2h"`。命令列優先，時間要大於零並帶單位，例如 `45m`、`90m`、`2h30m`。參數也能放在命令前，例如 `rag --timeout 2h pull ./copy`。
+
 | 我想做什麼 | 照著輸入 | 會發生什麼 |
 | --- | --- | --- |
 | 本機已有資料 | `rag init "$REPO" ./data` | 讓現有資料夾對應到**空倉庫**。只登記關係，還沒上傳。 |
@@ -326,6 +328,7 @@ rag log "$REPO" --limit 5
 | `transfers_disabled` | 請管理員確認資料卷和識別碼設定。能列倉庫時，傳檔功能仍可能尚未開啟。 |
 | `destination_exists` | `clone` 和 `export` 請換一個尚不存在的目的地。已綁定的副本要更新時用 `pull`。 |
 | `local_changes` / `head_conflict` | 先保留原資料夾。用 `rag clone "$REPO" ./latest` 另取最新版，比對後複製要保留的修改，再執行 `rag push ./latest`。 |
+| `timeout`（結束碼 5） | 先跑 `rag status ./data`。若顯示待處理，用原路徑執行 `rag resume ./data --timeout 3h`。最後的回應若遺失，伺服器可能已存好版本。 |
 | `pending_transfer` / `restore_pending` | 先查 `rag status ./data`，用 `rag resume ./data` 確認進度。還原結果未明時不要重送新的還原指令。 |
 | `quota_exceeded` / `insufficient_storage` | 前者用 `rag quota` 查帳戶限制；後者請管理員用 `ragctl storage stats` 看磁碟。 |
 | `ragctl status` 連不上 | 核對 `ragd` 是否運行、`--socket` 是否相同，以及目前 Linux 帳戶是否屬於管理群組。 |
@@ -346,6 +349,7 @@ rag log "$REPO" --limit 5
 | `make test` | 在本機跑兩個模組的測試，包含臨時服務的整合測試。 |
 | `make check` | 依次做格式檢查、`vet` 和測試。提交程式前用這條。 |
 | `make race` | 測試多個工作同時讀寫時會不會出錯。 |
+| `make upload-bench` | 在本機用 3,770 個合成檔案量測上傳及伺服器各階段耗時。預留 4 GiB 空間。 |
 | `make memory` | 並發上傳 16 份大型清單，量測伺服器記憶體峰值。需數百 MiB 暫存空間。 |
 | `make clean` | 刪除 `bin/` 裡由這裡建置的三支程式，保留資料。 |
 

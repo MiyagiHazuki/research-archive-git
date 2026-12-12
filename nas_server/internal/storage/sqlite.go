@@ -38,7 +38,9 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		return nil, err
 	}
 	// URI escaping keeps punctuation in the filename separate from driver options.
-	u := url.URL{Scheme: "file", Path: abs, RawQuery: "_foreign_keys=on&_journal_mode=WAL&_synchronous=FULL&_busy_timeout=5000&_txlock=immediate"}
+	// Reuse the small set of parameterized statements on the single metadata
+	// connection. This caches no results and keeps the WAL/FULL durability policy.
+	u := url.URL{Scheme: "file", Path: abs, RawQuery: "_foreign_keys=on&_journal_mode=WAL&_synchronous=FULL&_busy_timeout=5000&_txlock=immediate&_stmt_cache_size=32"}
 	db, err := openSQLite(u.String(), 1)
 	if err != nil {
 		return nil, err

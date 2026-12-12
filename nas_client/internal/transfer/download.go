@@ -39,7 +39,7 @@ func (c *Coordinator) remainingBytes(ctx context.Context, total int64) (int64, e
 // Download each unique block once even when the graph contains many paths to
 // it. Never retain the manifest or a complete large file in memory.
 func (c *Coordinator) downloadBlocks(ctx context.Context, p Pulls) error {
-	const batchSize = 64
+	const batchSize, downloadWorkers = 64, 2
 	batch := make([]objectfmt.ID, 0, batchSize)
 	fetch := func(ctx context.Context, id objectfmt.ID) error {
 		d, _, _, err := c.store.Object(ctx, id)
@@ -56,14 +56,14 @@ func (c *Coordinator) downloadBlocks(ctx context.Context, p Pulls) error {
 		if len(batch) < batchSize {
 			return nil
 		}
-		err := blocks(ctx, batch, fetch)
+		err := blocks(ctx, batch, downloadWorkers, fetch)
 		batch = batch[:0]
 		return err
 	})
 	if err != nil {
 		return err
 	}
-	return blocks(ctx, batch, fetch)
+	return blocks(ctx, batch, downloadWorkers, fetch)
 }
 
 func (c *Coordinator) getBlock(ctx context.Context, p Pulls, d protocol.Descriptor) error {

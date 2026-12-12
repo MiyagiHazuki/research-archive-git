@@ -160,6 +160,31 @@ func TestLostMutationResponse(t *testing.T) {
 	}
 }
 
+func TestExchangeInheritsCommandBudget(t *testing.T) {
+	client := tlsClient(t, "", func(http.ResponseWriter, *http.Request) {})
+	if client.transport.ResponseHeaderTimeout != 0 {
+		t.Fatal("a separate header timeout can end a slow reservation prematurely")
+	}
+	start := time.Now()
+	ctx, cancel := exchangeContext(context.Background())
+	defer cancel()
+	deadline, ok := ctx.Deadline()
+	if !ok || deadline.Before(start.Add(time.Hour)) || deadline.After(time.Now().Add(time.Hour)) {
+		t.Fatal("missing one-hour default for a standalone exchange")
+	}
+	for _, limit := range []time.Duration{time.Minute, 3 * time.Hour} {
+		want := start.Add(limit)
+		parent, stop := context.WithDeadline(context.Background(), want)
+		child, closeBody := exchangeContext(parent)
+		got, ok := child.Deadline()
+		closeBody()
+		if !ok || !got.Equal(want) || parent.Err() != nil {
+			t.Errorf("exchange changed the caller's %v budget or canceled its parent", limit)
+		}
+		stop()
+	}
+}
+
 func TestCancellationAndDeadline(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

@@ -75,7 +75,7 @@ type Result struct {
 // Open acquires the lock before reading any binding or operation. Supplying
 // no server is valid for a purely local status query.
 func Open(ctx context.Context, dir, origin string, server Metadata, protected []string) (*Coordinator, error) {
-	s, err := state.OpenChecked(dir, func(root string) error {
+	s, err := state.OpenChecked(ctx, dir, func(root string) error {
 		return checkProtected(root, protected)
 	})
 	if err != nil {

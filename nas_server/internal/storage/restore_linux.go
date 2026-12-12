@@ -491,13 +491,15 @@ func auditClosure(ctx context.Context, tx *sql.Tx, key, root, sid, skip string) 
 	if _, err := tx.ExecContext(ctx, "CREATE TEMP TABLE restore_walk(id TEXT PRIMARY KEY NOT NULL, kind INTEGER NOT NULL, depth INTEGER NOT NULL) WITHOUT ROWID"); err != nil {
 		return err
 	}
+	// As in verifyClosure, seek (storage_key, source) once per walk row
+	// instead of scanning every edge in this account for each object.
 	if _, err := tx.ExecContext(ctx, `INSERT INTO restore_walk(id, kind, depth)
 		SELECT id, max(kind), max(depth) FROM (
 			WITH RECURSIVE walk(id, kind, depth) AS (
 				SELECT ?, ?, 0
 				UNION
 				SELECT e.target, e.kind, w.depth + (e.kind = 3)
-				FROM walk w JOIN object_edges e ON e.storage_key = ? AND e.source = w.id
+				FROM walk w CROSS JOIN object_edges e ON e.storage_key = ? AND e.source = w.id
 				WHERE w.depth < ?
 			) SELECT id, kind, depth FROM walk) GROUP BY id`, root, objectfmt.Tree, key, walkDepthCap); err != nil {
 		return err

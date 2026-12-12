@@ -135,7 +135,7 @@ func (c *Client) Download(ctx context.Context, sid string, id objectfmt.ID, size
 	if !validSessionID(sid) || size < 1 || size > objectfmt.MaxBlockBytes || offset < 0 || offset > size {
 		return nil, 0, ErrArgument
 	}
-	ctx, cancel := context.WithTimeout(ctx, exchangeTimeout)
+	ctx, cancel := exchangeContext(ctx)
 	path := "/pulls/" + sid + "/objects/" + id.String()
 	req, err := c.newRequest(ctx, http.MethodGet, path, emptyBody(), "", "application/octet-stream")
 	if err != nil {

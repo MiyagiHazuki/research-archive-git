@@ -3,6 +3,7 @@
 package state
 
 import (
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"errors"
@@ -12,13 +13,17 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	_ "github.com/mattn/go-sqlite3"
 )
 
 // OpenChecked checks the canonical root before creating any state or taking
 // locks. This also works for a destination that has not been created yet.
-func OpenChecked(root string, check func(string) error) (*Store, error) {
+func OpenChecked(ctx context.Context, root string, check func(string) error) (*Store, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	root, err := canonicalRoot(root)
 	if err != nil {
 		return nil, err
@@ -48,11 +53,11 @@ func OpenChecked(root string, check func(string) error) (*Store, error) {
 	defer registry.Close()
 	// Serialize just the overlap check + registration. The workspace's own
 	// directory lock survives this section and is released on process death.
-	if err := syscall.Flock(int(registry.Fd()), syscall.LOCK_EX); err != nil {
+	if err := lockRegistry(ctx, registry); err != nil {
 		return nil, err
 	}
 	key := workspaceKey(root)
-	if err := checkOthers(registry, root, key); err != nil {
+	if err := checkOthers(ctx, registry, root, key); err != nil {
 		return nil, err
 	}
 	s := &Store{Root: root, Dir: filepath.Join(state, "workspaces", key)}
@@ -275,7 +280,25 @@ func database(dir *os.File, readOnly bool) (*sql.DB, error) {
 	return sql.Open("sqlite3", "file:"+path+"?vfs=rag-pinned&"+params)
 }
 
-func checkOthers(registry *os.File, root, key string) error {
+// Only the short-lived registry lock waits. Workspace locks still return
+// ErrLocked immediately, and Ctrl+C or a deadline interrupts this wait.
+func lockRegistry(ctx context.Context, registry *os.File) error {
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := exclusive(registry); !errors.Is(err, ErrLocked) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+}
+
+func checkOthers(ctx context.Context, registry *os.File, root, key string) error {
 	for {
 		names, err := registry.Readdirnames(64)
 		if err == io.EOF {
@@ -285,17 +308,20 @@ func checkOthers(registry *os.File, root, key string) error {
 			return err
 		}
 		for _, name := range names {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			if name == key {
 				continue
 			}
-			if err := checkOverlap(registry, name, root); err != nil {
+			if err := checkOverlap(ctx, registry, name, root); err != nil {
 				return err
 			}
 		}
 	}
 }
 
-func checkOverlap(registry *os.File, key, root string) error {
+func checkOverlap(ctx context.Context, registry *os.File, key, root string) error {
 	dir, err := childDir(registry, key, false, true)
 	if err != nil {
 		return err
@@ -314,7 +340,10 @@ func checkOverlap(registry *os.File, key, root string) error {
 	defer db.Close()
 	var other string
 	var bound bool
-	err = db.QueryRow("SELECT root, record IS NOT NULL FROM workspace WHERE singleton = 1").Scan(&other, &bound)
+	err = db.QueryRowContext(ctx, "SELECT root, record IS NOT NULL FROM workspace WHERE singleton = 1").Scan(&other, &bound)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	if err != nil || workspaceKey(other) != key {
 		return ErrUnsafe
 	}

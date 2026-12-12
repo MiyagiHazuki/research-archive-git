@@ -202,7 +202,7 @@ JSON 的必填可空欄位須區分缺鍵、`null` 和值；請求不送未定�
 進入傳輸、歷史操作或恢復前，讀取 [Capabilities](../../nas_server/internal/httpapi/metadata.go)。要求 `protocol_version=1`、`object_format_version=1` 及相容的 `chunking`；`transfers_enabled=false` 時仍可進行倉庫中繼資料操作。未知版本、分塊參數不符或不安全的上限要在寫入前報錯。以下為[當前限制](../../nas_server/internal/transaction/types.go)，執行時同時遵守服務端公布值和本機上限：
 
 - 小型控制請求 4 KiB；清單每片至多 8 MiB、8,192 個描述、總計 4,096 片。另按[實作的引用數限制](../../nas_server/internal/storage/push_manifest.go)每片至多 131,072 條引用。`max_snapshot_objects` 為 1,048,576 單位，每個唯一物件計一，Tree 每項再計一。
-- 帳戶的有效工作階段共用 16 個名額，暫存的結構化內容共用 256 MiB；租期 1,800 秒。首版每工作區一次一個修改流程，預設兩條 Block 串流並行。逐頁檢查、逐片落盤，拒絕超上限的回應；Pull 單頁原始中繼資料可達 4 MiB，JSON 限額須容納 Base64 和欄位開銷。
+- 帳戶的有效工作階段共用 16 個名額，暫存的結構化內容共用 256 MiB；租期 1,800 秒。每工作區一次一個修改流程，最多並行上傳四個 Block、下載兩個 Block。逐頁檢查、逐片落盤，拒絕超上限的回應；Pull 單頁原始中繼資料可達 4 MiB，JSON 限額須容納 Base64 和欄位開銷。
 - [FastCDC](../../nas_server/pkg/chunking/scan.go) 使用 `fastcdc-rag-v1`：空檔零塊，非空且不超過 256 KiB 用一塊，大檔以最小 256 KiB、目標 1 MiB、最大 4 MiB 切分。`Scan` 回呼中的緩衝區會重用，當場計算 ID 及記錄位置，禁止把借用的切片排入非同步佇列。
 - 物件 ID 是 `SHA256("rag-object" || 0x00 || 0x01 || kind:u8 || size:u64be || payload)`。直接呼叫 `objectfmt` 編解碼及驗證；File 保留有序 Block ID 與長度，Tree 依 UTF-8 位元組嚴格排序，兩者保留 `0777` 權限位及 mtime。每個結構化物件最多 4 MiB，單一 File／Tree 最多 65,536 項，Tree 深度至多 256。Commit 有零或一個父版本，訊息至多 4,096 UTF-8 位元組。
 
@@ -268,6 +268,7 @@ JSON 的必填可空欄位須區分缺鍵、`null` 和值；請求不送未定�
 | 401、403 | 指出憑證或權限問題；`required_scopes` 有值時列出 | 3 |
 | `head_conflict`、`conflict`、`repo_exists`、`incomplete`、本機有未保存變更 | 停止盲目重試。列出基準與可得的最新 HEAD；缺件時先查狀態與清單 | 4 |
 | 507 `quota_exceeded`／`insufficient_storage` | 分別提示帳戶缺額或設備空間；有可取消的預留時提供 `abort`，不自動刪除歷史 | 4 |
+| 達到命令總時限（`timeout`） | 預設 1 小時；`--timeout 3h` 優先於頂層 `timeout = "2h"`。工作區鎖等待、掃描、網路交換、重試及驗證輪詢共用同一期限。傳輸結果不明時，以原路徑 `resume` 核對。 | 5 |
 | 409 `busy`、408、503 `maintenance`／`busy`、可重試的 5xx、網路中斷 | 先判斷操作能否安全重播。已收拒絕須 `retryable=true`，遵守 `Retry-After`，採有抖動的指數退避，受次數、租期和命令期限約束。逾時且結果不明先查證 | 5（仍未完成時） |
 
 **與目前實作的相容點。** [HEAD 衝突](../../nas_server/internal/storage/push_finalize.go)和 Restore 使用 `details.head`；[預留失敗](../../nas_server/internal/storage/push_reserve.go)使用 `shortage_bytes`、`shortage_objects`，而[寫入失敗](../../nas_server/internal/storage/upload_linux.go)可能只有 `requested_bytes`。詳見 [OpenAPI](../../nas_server/api/remote.yaml)。缺值時顯示錯誤碼與可用細節，勿把請求量當缺額。
