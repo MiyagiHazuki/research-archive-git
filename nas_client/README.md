@@ -1,63 +1,88 @@
 # rag
 
-[專案首頁](../README.zh-Hant.md) · [設定範例](rag.example.toml) · [伺服器](../nas_server/README.md) · [架構設計](docs/CLIENT_ARCHITECTURE.md)
+[用戶端指令大全](../README.zh-Hant.md#用戶端指令-rag) · [Client commands](../README.md#client-commands-rag) · [從零開始練習](../nas_server/README.md#local-walkthrough) · [設定範例](rag.example.toml) · [架構設計](docs/CLIENT_ARCHITECTURE.md)
 
-Linux／WSL2 用戶端。可管理倉庫、上傳和下載快照、斷點續傳。
+**先選一條路。** 已有伺服器和 Token，照下面設定。沒有伺服器，回到專案根目錄執行 `make demo`，或照[本機實作](../nas_server/README.md#local-walkthrough)自己建一個練習帳戶。
 
-首次體驗可從倉庫根目錄執行 `make demo`。以下範例以 `nas_client/` 為工作目錄，需有同層 `nas_server/`、Go 1.23 以上、GCC 和 CGO。WSL 請將資料與 Token 放在 Linux 家目錄。目錄切換需要支援擴充屬性、`O_TMPFILE` 和 `renameat2` 的檔案系統，例如本機的 ext4。
+## 第一次設定
+
+這裡從含有 `Makefile` 的專案根目錄開始。適用 Linux 或 WSL2，需 Go 1.23 以上、GCC、CGO 和 GNU Make。請把資料和 Token 放在 Linux 檔案系統，例如 WSL 的家目錄。目錄切換需要擴充屬性、`O_TMPFILE` 和 `renameat2` 支援。
+
+From the project root, build the client and create a private settings directory. Ask the administrator for the HTTPS address, a device token and, for a private certificate authority, its public CA certificate.
+
+### 1. 建置程式並複製設定範例
 
 ```bash
-go build -o ./bin/rag ./cmd/rag
-./bin/rag --language zh-Hant --help
+make build
+export PATH="$PWD/bin:$PATH"
+CFG="${XDG_CONFIG_HOME:-$HOME/.config}/rag"
+mkdir -p "$CFG"
+chmod 700 "$CFG"
+if [[ ! -e "$CFG/config.toml" && ! -L "$CFG/config.toml" ]]; then
+  cp nas_client/rag.example.toml "$CFG/config.toml"
+fi
+echo "$CFG/config.toml"
 ```
 
-個人設定放在 `~/.config/rag/config.toml`，或用 `--config` 指定。以下是本機測試範例，連接埠要與本機 `ragd` 一致：
+這段指令只在設定檔不存在時複製範例。用文字編輯器開啟最後印出的檔案，例如 `nano "$CFG/config.toml"`。若使用 nano，修改後按 Ctrl+O、Enter 寫入，再按 Ctrl+X 離開。
+
+### 2. 填入伺服器位址
+
+Edit the copied file. Use the server’s HTTPS origin only, without `/api/v1`. Relative paths start in the folder containing the configuration file.
 
 ```toml
+default_remote = "local"
 language = "zh-Hant"
+
 [remotes.local]
 url = "https://127.0.0.1:8443"
 token_file = "local.token"
 ca_file = "local-ca.pem"
 ```
 
-相對路徑以設定檔所在目錄為準。將 `ragctl` 簽發的 Token 單獨存成一行，放在 Linux 家目錄下，權限設為 `0600`。使用系統信任的憑證時可省略 `ca_file`。多個來源用 `--remote 名稱` 選擇。
+| 設定 | 要填什麼 |
+| --- | --- |
+| `url` | 管理員給你的 HTTPS 網址，例如 `https://nas.example.org:8443`。`127.0.0.1` 只適用伺服器就在這台電腦時。不要加 `/api/v1`。 |
+| `token_file` | 放 Token 的**檔名**。請勿在 TOML 寫入 Token 本身。 |
+| `ca_file` | 把管理員提供的公開 CA 憑證放到 `$CFG/local-ca.pem`。若系統已信任伺服器，刪除這一行。用戶端不需要伺服器私鑰。 |
+| `default_remote` | 選哪一組設定。`local` 對應 `[remotes.local]`，可用 `rag --remote local quota` 臨時指定。 |
+| `language` | 本機介面語言：`zh-Hant`、`zh-Hans` 或 `en`。 |
+
+### 3. 存放 Token
+
+先貼上整段指令。看到 `Token:` 後，貼上管理員給你的**秘密值**，按 Enter。輸入時畫面不顯示字元是正常的。請勿貼 Token ID 或說明文字。這段適用上方的 `local.token` 檔名。若檔案已存在，請先確認是否已經設定過。
+
+Paste only the token secret when prompted. Input is hidden. The following creates a private file and refuses to overwrite an existing one.
 
 ```bash
-./bin/rag config validate       # 離線檢查設定、Token 檔與 CA
-./bin/rag capabilities
-./bin/rag quota
-./bin/rag --json repo list
-./bin/rag repo --help
-./bin/rag language --help
+(
+  umask 077
+  set -C
+  read -rsp 'Token: ' secret || exit 1
+  printf '\n'
+  printf '%s\n' "$secret" > "${CFG:?}/local.token"
+)
 ```
 
-上傳需同時具有 `repo:read`、`repo:write`。將下列 ID 換成空倉庫的 ID。掃描包含隱藏檔，不讀取 Git 排除規則。
+請讓這個檔案只屬於目前 Linux 使用者，權限 `0600`（只有本人能讀寫）。用普通檔案，不要用連結。整個設定目錄都要放在要上傳的資料夾之外。
+
+### 4. 分開檢查設定與連線
 
 ```bash
-./bin/rag init ID ./data
-./bin/rag status ./data
-./bin/rag push ./data -m "第一版"
-./bin/rag resume ./data        # 中斷後續傳
-./bin/rag abort ./data         # 放棄未完成的傳輸
+rag config validate
+rag capabilities
+rag quota
 ```
 
-下載只需 `repo:read`。從工作區外執行 `pull`，有本機變更時會停止。更新前請保留新舊目錄和暫存塊的空間。
+第一條只讀本機設定和憑證。第二條才連上伺服器，應看到「資料傳輸: 已啟用」或 `Transfers: enabled`。第三條會顯示帳戶剩餘容量。
 
-```bash
-./bin/rag clone ID ./copy               # 目的地須不存在
-./bin/rag pull ./copy                   # 取得最新版本
-./bin/rag export ID COMMIT ./snapshot   # 另存歷史版本
-```
+The first command checks local files. The second tests HTTPS and transfer availability. The last shows your quota.
 
-`restore` 在伺服器追加一個版本；執行 `pull` 才會更新本機。若還原中斷，用 `resume` 查證原請求。`prune` 移除指定的舊快照，保留提交記錄。
+## 接下來做什麼
 
-```bash
-./bin/rag log ID --limit 10
-./bin/rag restore COMMIT ./copy --confirm
-./bin/rag prune ID COMMIT --confirm
-```
+- **第一次上傳**：先建空倉庫，再綁定已有的資料夾。照[第一次上傳](../README.zh-Hant.md#用戶端指令-rag)操作。
+- **換一台電腦**：用 `rag repo list` 找倉庫 ID，再用 [`clone`](../README.zh-Hant.md#上傳下載和續傳) 下載到新目錄。
+- **想看舊檔**：先 [`export` 另存一份](../README.zh-Hant.md#找舊版和還原)。確認要改遠端最新版才使用 `restore`。
+- **收到錯誤**：查[常見錯誤](../README.zh-Hant.md#常見錯誤)。換終端後若找不到 `rag`，在專案根目錄重新執行 `export PATH="$PWD/bin:$PATH"`。
 
-`--language` 只影響本次命令。`language set` 會更新帳戶偏好，需要 `profile:language` 權限。刪除倉庫必須提供完整 ID 和 `--confirm`。
-
-本機驗收：準備好兩個 Go 模組的依賴快取及 GCC 後，執行 `GOPROXY=off GOWORK=off go test -mod=readonly ./...`。測試會自行啟動臨時回環服務並清理。
+只建置用戶端時，可在 `nas_client/` 執行 `go build -o ./bin/rag ./cmd/rag`，再用 `./bin/rag --language zh-Hant --help`。建置時需有同層的 `nas_server/`。本機驗收請回專案根目錄執行 `make check`。
