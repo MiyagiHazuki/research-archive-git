@@ -1,4 +1,4 @@
-# Track only the implementation, its build inputs, and this policy.
+# Default deny: track only the sources, build inputs and documents listed below.
 *
 !/.gitignore
 !/nas_server/
@@ -33,3 +33,8 @@ testdata/
 docs/
 scratch/
 .*/
+
+# Client design review. Keep other docs, local settings and build/test output ignored.
+!/nas_client/
+!/nas_client/docs/
+!/nas_client/docs/CLIENT_ARCHITECTURE.md
