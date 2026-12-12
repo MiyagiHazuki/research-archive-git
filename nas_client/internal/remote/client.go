@@ -154,8 +154,10 @@ func (c *Client) roundTrip(req *http.Request, statuses ...int) (*http.Response, 
 
 func readJSON(ctx context.Context, res *http.Response, out any) error {
 	limit := int64(maxReplyBytes)
-	if _, ok := out.(*protocol.ManifestPage); ok {
-		// A 4 MiB metadata page expands to over 5 MiB in Base64.
+	switch out.(type) {
+	case *protocol.ManifestPage, *protocol.CommitPage:
+		// A 4 MiB metadata page exceeds 5 MiB in Base64. A full history
+		// page can contain 256 JSON-escaped 4096-byte messages.
 		limit = 8 << 20
 	}
 	media, params, err := mime.ParseMediaType(res.Header.Get("Content-Type"))

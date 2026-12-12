@@ -59,6 +59,8 @@ func (c *Coordinator) Resume(ctx context.Context) (Result, error) {
 	switch op.Kind {
 	case "clone", "pull", "export":
 		return c.runPull(ctx)
+	case "restore":
+		return c.resumeRestore(ctx)
 	case "push":
 		return c.runPush(ctx, false)
 	default:
@@ -74,6 +76,8 @@ func (c *Coordinator) Abort(ctx context.Context) (Result, error) {
 	switch op.Kind {
 	case "clone", "pull", "export":
 		return c.abortPull(ctx)
+	case "restore":
+		return Result{}, ErrRestorePending
 	case "push":
 		return c.runPush(ctx, true)
 	default:

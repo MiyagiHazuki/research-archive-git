@@ -63,6 +63,9 @@ func TestOfflineHelpAndUsage(t *testing.T) {
 		{"--json", "--language=xx", "capabilities"}, {"--json", "--language=", "--help"},
 		{"--json", "language", "set", "anything"}, {"--json", "repo", "create", "../bad"},
 		{testToken, "--json"}, {"--json", "--token", testToken, "quota"},
+		{"--json", "log", strings.Repeat("0", 32), "--cursor", "bad"},
+		{"--json", "prune", strings.Repeat("0", 32), strings.Repeat("b", 64)},
+		{"--json", "restore", strings.Repeat("0", 64), "."},
 	} {
 		out, stderr := invoke(t, 2, args...)
 		var response envelope

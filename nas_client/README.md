@@ -2,7 +2,7 @@
 
 Linux／WSL2 用戶端。可管理倉庫、上傳和下載快照、斷點續傳。
 
-在 `nas_client/` 執行（Go 1.23 以上、GCC、CGO，工作區放在 Linux 檔案系統，同層需有 `nas_server/`）：
+在 `nas_client/` 執行，需有同層 `nas_server/`、Go 1.23 以上、GCC 和 CGO。WSL 請將資料與 Token 放在 Linux 家目錄。目錄切換需要支援擴充屬性、`O_TMPFILE` 和 `renameat2` 的檔案系統，例如本機的 ext4。
 
 ```bash
 go build -o ./bin/rag ./cmd/rag
@@ -46,6 +46,14 @@ ca_file = "local-ca.pem"
 ./bin/rag clone ID ./copy               # 目的地須不存在
 ./bin/rag pull ./copy                   # 取得最新版本
 ./bin/rag export ID COMMIT ./snapshot   # 另存歷史版本
+```
+
+`restore` 在伺服器追加一個版本；執行 `pull` 才會更新本機。若還原中斷，用 `resume` 查證原請求。`prune` 移除指定的舊快照，保留提交記錄。
+
+```bash
+./bin/rag log ID --limit 10
+./bin/rag restore COMMIT ./copy --confirm
+./bin/rag prune ID COMMIT --confirm
 ```
 
 `--language` 只影響本次命令。`language set` 會更新帳戶偏好，需要 `profile:language` 權限。刪除倉庫必須提供完整 ID 和 `--confirm`。

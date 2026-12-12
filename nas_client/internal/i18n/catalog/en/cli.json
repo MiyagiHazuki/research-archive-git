@@ -102,5 +102,16 @@
   "error.space": "Not enough space for a safe checkout.",
   "error.destination": "Choose a new directory. The destination already exists.",
   "error.commit": "Use the full 64-character commit ID.",
-  "label.cleanup": "Local files are ready. Run rag resume to finish cleanup."
+  "label.cleanup": "Local files are ready. Run rag resume to finish cleanup.",
+  "log": "Show a page of commit history",
+  "prune": "Remove one historical snapshot and keep its record",
+  "restore": "Append a new remote commit from a retained snapshot",
+  "state.RESTORED": "Remote version restored. Run rag pull to update local files.",
+  "error.history_confirm": "Add --confirm to change remote history.",
+  "error.restore_pending": "Run rag resume to check the restore result.",
+  "error.history_limit": "Use --limit 1–256.",
+  "flag.history_confirm": "Confirm the remote change",
+  "flag.history_cursor": "Start at this commit ID (inclusive)",
+  "label.pruned": "Snapshot pruned",
+  "label.history_empty": "No commits."
 }

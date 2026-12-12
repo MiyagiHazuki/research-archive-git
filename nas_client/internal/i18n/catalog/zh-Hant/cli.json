@@ -102,5 +102,16 @@
   "error.space": "本機空間不足，無法安全還原。",
   "error.destination": "目的地已存在，請指定新目錄。",
   "error.commit": "請使用完整的 64 位提交 ID。",
-  "label.cleanup": "本機檔案已就緒，請執行 rag resume 完成清理。"
+  "label.cleanup": "本機檔案已就緒，請執行 rag resume 完成清理。",
+  "log": "查看一頁提交歷史",
+  "prune": "清理一個舊快照並保留記錄",
+  "restore": "用歷史快照在遠端新增一個版本",
+  "state.RESTORED": "遠端已還原。執行 rag pull 更新本機檔案。",
+  "error.history_confirm": "更動遠端歷史需要加上 --confirm。",
+  "error.restore_pending": "請執行 rag resume 確認還原結果。",
+  "error.history_limit": "請指定 --limit 1–256。",
+  "flag.history_confirm": "確認更動遠端版本",
+  "flag.history_cursor": "從此提交 ID 開始（含此筆）",
+  "label.pruned": "快照已清理",
+  "label.history_empty": "尚無提交。"
 }

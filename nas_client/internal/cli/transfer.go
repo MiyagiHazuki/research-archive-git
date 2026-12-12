@@ -108,7 +108,11 @@ func (c *cli) workspace(cmd *cobra.Command, dir string, run func(context.Context
 		return errors.Join(transfer.ErrLocal, err)
 	}
 	var text strings.Builder
-	fmt.Fprintf(&text, "%s\nHEAD: %s", c.text("state."+result.State), displayHead(result.Head))
+	label := c.text("state." + result.State)
+	if result.Operation == "restore" && result.State == "PENDING" {
+		label = c.text("error.restore_pending")
+	}
+	fmt.Fprintf(&text, "%s\nHEAD: %s", label, displayHead(result.Head))
 	if result.CleanupPending {
 		fmt.Fprint(&text, "\n", c.text("label.cleanup"))
 	}

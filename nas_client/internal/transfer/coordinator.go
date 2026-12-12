@@ -138,6 +138,8 @@ func (op *operation) valid() bool {
 	switch op.Kind {
 	case "clone", "pull", "export":
 		return op.Pull != nil && op.Pull.valid()
+	case "restore":
+		return op.SID == "" && op.Pull == nil
 	case "push":
 		_, err := objectfmt.ParseID(op.Seal.ManifestHash)
 		return err == nil && op.Seal.Parts >= 1 && op.Seal.Parts <= 4096 && op.NextPart >= 0 && op.NextPart <= op.Seal.Parts

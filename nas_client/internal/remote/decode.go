@@ -58,8 +58,10 @@ func decodeObject(d *json.Decoder, out any) bool {
 
 func decodeField(d *json.Decoder, field reflect.Value) bool {
 	switch dst := field.Addr().Interface().(type) {
-	case *protocol.Chunking, *protocol.Repo, *protocol.Descriptor:
+	case *protocol.Chunking, *protocol.Repo, *protocol.Descriptor, *protocol.CommitRecord:
 		return decodeObject(d, dst)
+	case *[]protocol.CommitRecord:
+		return decodeList(d, dst)
 	case *[]protocol.Descriptor:
 		return decodeList(d, dst)
 	case *[]protocol.Repo:

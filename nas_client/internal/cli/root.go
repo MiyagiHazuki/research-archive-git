@@ -110,6 +110,7 @@ func (c *cli) commands() *cobra.Command {
 	})
 	root.AddCommand(cfg, c.capabilities(), c.quota(), c.repos(), c.language())
 	c.addTransfers(root)
+	c.addHistory(root)
 	return root
 }
 
