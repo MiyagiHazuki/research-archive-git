@@ -92,5 +92,15 @@
   "error.terminal": "工作階段已結束，請重新傳輸。",
   "error.dirty": "工作區有本機變更，請先保存。",
   "label.shortage_bytes": "尚缺位元組",
-  "label.shortage_objects": "尚缺物件數"
+  "label.shortage_objects": "尚缺物件數",
+  "clone": "下載倉庫到新目錄",
+  "pull": "在目錄外執行，更新沒有本機變更的工作區",
+  "export": "下載歷史快照到新目錄",
+  "state.CLONED": "已建立工作區",
+  "state.PULLED": "已更新工作區",
+  "state.EXPORTED": "已下載快照",
+  "error.space": "本機空間不足，無法安全還原。",
+  "error.destination": "目的地已存在，請指定新目錄。",
+  "error.commit": "請使用完整的 64 位提交 ID。",
+  "label.cleanup": "本機檔案已就緒，請執行 rag resume 完成清理。"
 }

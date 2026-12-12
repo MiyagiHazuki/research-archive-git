@@ -2,6 +2,7 @@ package remote
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"reflect"
 	"strings"
@@ -57,12 +58,16 @@ func decodeObject(d *json.Decoder, out any) bool {
 
 func decodeField(d *json.Decoder, field reflect.Value) bool {
 	switch dst := field.Addr().Interface().(type) {
-	case *protocol.Chunking, *protocol.Repo:
+	case *protocol.Chunking, *protocol.Repo, *protocol.Descriptor:
 		return decodeObject(d, dst)
+	case *[]protocol.Descriptor:
+		return decodeList(d, dst)
 	case *[]protocol.Repo:
 		return decodeList(d, dst)
 	case *[]objectfmt.ID:
 		return decodeList(d, dst)
+	case *[]byte:
+		return decodePayload(d, dst)
 	case *json.RawMessage:
 		return d.Decode(dst) == nil && ((*dst)[0] == '{' || string(*dst) == "null")
 	default:
@@ -72,6 +77,21 @@ func decodeField(d *json.Decoder, field reflect.Value) bool {
 		}
 		return json.Unmarshal(raw, dst) == nil
 	}
+}
+
+// Descriptor payloads must be padded standard Base64. A plain []byte
+// unmarshal also accepts integer arrays, line breaks and loose pad bits.
+func decodePayload(d *json.Decoder, dst *[]byte) bool {
+	var text string
+	if d.Decode(&text) != nil || text == "" || len(text) > base64.StdEncoding.EncodedLen(objectfmt.MaxPayloadBytes) || strings.ContainsAny(text, "\r\n") {
+		return false
+	}
+	raw, err := base64.StdEncoding.Strict().DecodeString(text)
+	if err != nil || len(raw) > objectfmt.MaxPayloadBytes {
+		return false
+	}
+	*dst = raw
+	return true
 }
 
 // Decode each element under the same null and shape rules as a required

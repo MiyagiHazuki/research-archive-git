@@ -17,6 +17,7 @@ var (
 	ErrLocked   = errors.New("workspace is locked")
 	ErrUnsafe   = errors.New("unsafe workspace or state")
 	ErrNotFound = errors.New("workspace record not found")
+	ErrCorrupt  = errors.New("downloaded block failed integrity check")
 )
 
 // Store holds the exclusive workspace lock until Close. Root and Dir are
@@ -117,10 +118,24 @@ func (s *Store) Save(ctx context.Context, value any, promote bool) error {
 	})
 }
 
+const resetStaging = `DELETE FROM parts; DELETE FROM objects; DELETE FROM paths;`
+
 // Reset discards staging only, preserving the record and the last baseline.
 func (s *Store) Reset(ctx context.Context) error {
 	return s.transaction(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, "DELETE FROM parts; DELETE FROM objects; DELETE FROM paths")
+		_, err := tx.ExecContext(ctx, resetStaging)
+		return err
+	})
+}
+
+// Clear unbinds a temporary workspace and clears both indexes atomically.
+// The root identity and exclusive lock stay in place until Close.
+func (s *Store) Clear(ctx context.Context) error {
+	return s.transaction(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, resetStaging+`
+			DELETE FROM base_paths;
+			DELETE FROM base_blocks;
+			UPDATE workspace SET record = NULL WHERE singleton = 1`)
 		return err
 	})
 }

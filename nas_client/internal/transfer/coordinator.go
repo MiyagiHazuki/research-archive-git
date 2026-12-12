@@ -60,14 +60,16 @@ type operation struct {
 	Target, Tree   objectfmt.ID
 	Seal           protocol.Seal
 	NextPart       int
+	Pull           *download `json:",omitempty"`
 }
 
 type Result struct {
-	RepoID    string         `json:"repo_id"`
-	Head      *objectfmt.ID  `json:"head"`
-	State     string         `json:"state"`
-	Operation string         `json:"operation,omitempty"`
-	Changes   *state.Changes `json:"changes,omitempty"`
+	RepoID         string         `json:"repo_id"`
+	Head           *objectfmt.ID  `json:"head"`
+	State          string         `json:"state"`
+	Operation      string         `json:"operation,omitempty"`
+	Changes        *state.Changes `json:"changes,omitempty"`
+	CleanupPending bool           `json:"cleanup_pending,omitempty"`
 }
 
 // Open acquires the lock before reading any binding or operation. Supplying
@@ -134,6 +136,8 @@ func (op *operation) valid() bool {
 		return false
 	}
 	switch op.Kind {
+	case "clone", "pull", "export":
+		return op.Pull != nil && op.Pull.valid()
 	case "push":
 		_, err := objectfmt.ParseID(op.Seal.ManifestHash)
 		return err == nil && op.Seal.Parts >= 1 && op.Seal.Parts <= 4096 && op.NextPart >= 0 && op.NextPart <= op.Seal.Parts
@@ -230,7 +234,7 @@ func (c *Coordinator) Status(ctx context.Context) (Result, error) {
 		return Result{}, err
 	}
 	r := c.result("CLEAN")
-	if c.record.Tree == nil || *c.record.Tree != root {
+	if c.record.Tree == nil && len(diff.Added) > 0 || c.record.Tree != nil && *c.record.Tree != root {
 		r.State = "MODIFIED"
 	}
 	r.Changes = &diff

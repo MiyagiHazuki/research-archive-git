@@ -32,6 +32,7 @@ func (c *cli) addTransfers(root *cobra.Command) {
 		})
 	}}
 	root.AddCommand(bind, push)
+	c.addDownloads(root)
 	for _, name := range []string{"status", "resume", "abort"} {
 		root.AddCommand(&cobra.Command{Use: name + " [DIR]", Short: name, Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 			return c.workspace(cmd, directory(args), func(ctx context.Context, co *transfer.Coordinator) (transfer.Result, error) {
@@ -108,6 +109,9 @@ func (c *cli) workspace(cmd *cobra.Command, dir string, run func(context.Context
 	}
 	var text strings.Builder
 	fmt.Fprintf(&text, "%s\nHEAD: %s", c.text("state."+result.State), displayHead(result.Head))
+	if result.CleanupPending {
+		fmt.Fprint(&text, "\n", c.text("label.cleanup"))
+	}
 	if diff := result.Changes; diff != nil {
 		for _, changes := range []struct {
 			tag   string

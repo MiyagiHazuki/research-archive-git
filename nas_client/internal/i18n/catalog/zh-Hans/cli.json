@@ -92,5 +92,15 @@
   "error.terminal": "会话已结束，请重新传输。",
   "error.dirty": "工作区有本机变化，请先保存。",
   "label.shortage_bytes": "还需字节",
-  "label.shortage_objects": "还需对象数"
+  "label.shortage_objects": "还需对象数",
+  "clone": "下载仓库到新目录",
+  "pull": "在目录外执行，更新没有本机变更的工作区",
+  "export": "下载历史快照到新目录",
+  "state.CLONED": "已创建工作区",
+  "state.PULLED": "已更新工作区",
+  "state.EXPORTED": "已下载快照",
+  "error.space": "本机空间不足，无法安全还原。",
+  "error.destination": "目标已存在，请指定新目录。",
+  "error.commit": "请使用完整的 64 位提交 ID。",
+  "label.cleanup": "本机文件已就绪，请执行 rag resume 完成清理。"
 }

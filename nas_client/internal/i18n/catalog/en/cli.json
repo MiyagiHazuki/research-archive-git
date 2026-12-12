@@ -92,5 +92,15 @@
   "error.terminal": "The session has ended. Start a new transfer.",
   "error.dirty": "Keep your local changes before pulling.",
   "label.shortage_bytes": "Additional bytes needed",
-  "label.shortage_objects": "Additional object slots needed"
+  "label.shortage_objects": "Additional object slots needed",
+  "clone": "Clone into a new directory",
+  "pull": "Update a clean directory from outside it",
+  "export": "Download a historical snapshot into a new directory",
+  "state.CLONED": "Workspace created",
+  "state.PULLED": "Workspace updated",
+  "state.EXPORTED": "Snapshot downloaded",
+  "error.space": "Not enough space for a safe checkout.",
+  "error.destination": "Choose a new directory. The destination already exists.",
+  "error.commit": "Use the full 64-character commit ID.",
+  "label.cleanup": "Local files are ready. Run rag resume to finish cleanup."
 }

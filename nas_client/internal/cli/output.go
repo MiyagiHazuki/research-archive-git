@@ -148,6 +148,11 @@ func (c *cli) classify(err error) (int, diagnostic) {
 		{worktree.ErrUnsafe, exitArgument, "unsafe_path", "error.unsafe"},
 		{worktree.ErrChanged, exitConflict, "source_changed", "error.changed"},
 		{snapshot.ErrLimit, exitArgument, "snapshot_limit", "error.limit"},
+		{snapshot.ErrInvalid, exitRuntime, "integrity_error", "error.integrity"},
+		{worktree.ErrSpace, exitRuntime, "local_space", "error.space"},
+		{worktree.ErrDestination, exitConflict, "destination_exists", "error.destination"},
+		{state.ErrCorrupt, exitRuntime, "integrity_error", "error.integrity"},
+		{errCommitID, exitArgument, "invalid_commit_id", "error.commit"},
 		{transfer.ErrInvalid, exitRuntime, "integrity_error", "error.integrity"},
 		{transfer.ErrLocal, exitRuntime, "workspace_error", "error.runtime"},
 	} {

@@ -1,6 +1,6 @@
 # rag
 
-Linux／WSL2 用戶端。可查配額、管理倉庫、上傳快照及續傳。
+Linux／WSL2 用戶端。可管理倉庫、上傳和下載快照、斷點續傳。
 
 在 `nas_client/` 執行（Go 1.23 以上、GCC、CGO，工作區放在 Linux 檔案系統，同層需有 `nas_server/`）：
 
@@ -38,6 +38,14 @@ ca_file = "local-ca.pem"
 ./bin/rag push ./data -m "第一版"
 ./bin/rag resume ./data        # 中斷後續傳
 ./bin/rag abort ./data         # 放棄未完成的傳輸
+```
+
+下載只需 `repo:read`。從工作區外執行 `pull`，有本機變更時會停止。更新前請保留新舊目錄和暫存塊的空間。
+
+```bash
+./bin/rag clone ID ./copy               # 目的地須不存在
+./bin/rag pull ./copy                   # 取得最新版本
+./bin/rag export ID COMMIT ./snapshot   # 另存歷史版本
 ```
 
 `--language` 只影響本次命令。`language set` 會更新帳戶偏好，需要 `profile:language` 權限。刪除倉庫必須提供完整 ID 和 `--confirm`。

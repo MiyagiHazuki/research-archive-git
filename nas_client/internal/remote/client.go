@@ -28,7 +28,8 @@ var (
 )
 
 const (
-	apiPrefix = "/api/v1"
+	apiPrefix       = "/api/v1"
+	exchangeTimeout = 30 * time.Second
 	// A full page of 256 repositories, including names, owners and HEADs,
 	// takes less than 72 KiB in the server's compact JSON encoding.
 	maxReplyBytes = 128 << 10
@@ -92,8 +93,24 @@ func emptyBody() io.Reader { return io.NopCloser(http.NoBody) }
 // send consumes and closes the JSON reply. Only the status and headers are
 // available to callers. The endpoint bounds any raw request before calling.
 func (c *Client) send(ctx context.Context, method, path string, body io.Reader, contentType string, out any, statuses ...int) (*http.Response, error) {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, exchangeTimeout)
 	defer cancel()
+	req, err := c.newRequest(ctx, method, path, body, contentType, "application/json")
+	if err != nil {
+		return nil, err
+	}
+	res, err := c.roundTrip(req, statuses...)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	if err := readJSON(ctx, res, out); err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
+func (c *Client) newRequest(ctx context.Context, method, path string, body io.Reader, contentType, accept string) (*http.Request, error) {
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
 	if err != nil {
 		return nil, ErrArgument
@@ -101,47 +118,58 @@ func (c *Client) send(ctx context.Context, method, path string, body io.Reader, 
 	// NewRequest recognizes bytes.Reader and would otherwise allow replays.
 	req.GetBody = nil
 	req.Header.Set("Authorization", "Bearer "+c.token)
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept", accept)
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
 	if c.language != "" {
 		req.Header.Set("Accept-Language", c.language)
 	}
+	return req, nil
+}
 
-	// RoundTrip handles a single exchange. In particular, no Location is
-	// resolved or followed, even when the redirect points to this origin.
+// roundTrip leaves only a successful body open. Refusals, including those on
+// binary endpoints, use the same bounded JSON envelope. Never follow Location.
+func (c *Client) roundTrip(req *http.Request, statuses ...int) (*http.Response, error) {
 	res, err := c.transport.RoundTrip(req)
 	if err != nil {
-		return nil, errors.Join(ErrUnavailable, ctx.Err())
+		return nil, errors.Join(ErrUnavailable, req.Context().Err())
+	}
+	if slices.Contains(statuses, res.StatusCode) {
+		return res, nil
 	}
 	defer res.Body.Close()
-	success := slices.Contains(statuses, res.StatusCode)
-	if !success && (res.StatusCode < 400 || res.StatusCode > 599) {
+	if res.StatusCode < 400 || res.StatusCode > 599 {
 		return nil, ErrProtocol
+	}
+	failure := &protocol.APIError{Status: res.StatusCode, RetryAfter: res.Header.Get("Retry-After")}
+	if err := readJSON(req.Context(), res, failure); err != nil {
+		return nil, err
+	}
+	if failure.Code == "" || failure.Message == "" {
+		return nil, ErrProtocol
+	}
+	return nil, failure
+}
+
+func readJSON(ctx context.Context, res *http.Response, out any) error {
+	limit := int64(maxReplyBytes)
+	if _, ok := out.(*protocol.ManifestPage); ok {
+		// A 4 MiB metadata page expands to over 5 MiB in Base64.
+		limit = 8 << 20
 	}
 	media, params, err := mime.ParseMediaType(res.Header.Get("Content-Type"))
 	if err != nil || media != "application/json" || len(res.Header.Values("Content-Type")) != 1 ||
 		params["charset"] != "" && !strings.EqualFold(params["charset"], "utf-8") ||
-		res.Header.Get("Content-Encoding") != "" || res.ContentLength > maxReplyBytes {
-		return nil, ErrProtocol
+		len(res.Header.Values("Content-Encoding")) != 0 || res.ContentLength > limit {
+		return ErrProtocol
 	}
-	data, err := io.ReadAll(io.LimitReader(res.Body, maxReplyBytes+1))
+	data, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
 	if err != nil {
-		return nil, errors.Join(ErrUnavailable, ctx.Err())
+		return errors.Join(ErrUnavailable, ctx.Err())
 	}
-	if len(data) > maxReplyBytes {
-		return nil, ErrProtocol
+	if int64(len(data)) > limit || !decode(data, out) {
+		return ErrProtocol
 	}
-	if !success {
-		failure := &protocol.APIError{Status: res.StatusCode, RetryAfter: res.Header.Get("Retry-After")}
-		if !decode(data, failure) || failure.Code == "" || failure.Message == "" {
-			return nil, ErrProtocol
-		}
-		return nil, failure
-	}
-	if !decode(data, out) {
-		return nil, ErrProtocol
-	}
-	return res, nil
+	return nil
 }
