@@ -34,7 +34,31 @@ docs/
 scratch/
 .*/
 
-# Client design review. Keep other docs, local settings and build/test output ignored.
+# Client: only source, embedded catalogs, build inputs and reviewed docs.
 !/nas_client/
+!/nas_client/README.md
+!/nas_client/go.mod
+!/nas_client/go.sum
 !/nas_client/docs/
 !/nas_client/docs/CLIENT_ARCHITECTURE.md
+!/nas_client/cmd/
+!/nas_client/cmd/rag/
+!/nas_client/cmd/rag/*.go
+!/nas_client/internal/
+!/nas_client/internal/cli/
+!/nas_client/internal/config/
+!/nas_client/internal/i18n/
+!/nas_client/internal/protocol/
+!/nas_client/internal/remote/
+!/nas_client/internal/*/*.go
+!/nas_client/internal/i18n/catalog/
+!/nas_client/internal/i18n/catalog/*/
+!/nas_client/internal/i18n/catalog/*/cli.json
+
+# Client tests are versioned; fixtures, output, local state and credentials are not.
+!/nas_client/tests/
+!/nas_client/tests/*_test.go
+/nas_client/**/.*.go
+/nas_client/**/_*.go
+/nas_client/**/*.tmp.go
+/nas_client/**/.*/

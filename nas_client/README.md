@@ -1,0 +1,35 @@
+# rag
+
+Linux／WSL2 用戶端。可查配額、管理倉庫和設定帳戶語言。檔案上傳與下載尚未開放。
+
+在 `nas_client/` 執行（Go 1.23 以上，同層需有 `nas_server/`）：
+
+```bash
+go build -o ./bin/rag ./cmd/rag
+./bin/rag --language zh-Hant --help
+```
+
+個人設定放在 `~/.config/rag/config.toml`，或用 `--config` 指定。以下是本機測試範例，連接埠要與本機 `ragd` 一致：
+
+```toml
+language = "zh-Hant"
+[remotes.local]
+url = "https://127.0.0.1:8443"
+token_file = "local.token"
+ca_file = "local-ca.pem"
+```
+
+相對路徑以設定檔所在目錄為準。將 `ragctl` 簽發的 Token 單獨存成一行，放在 Linux 家目錄下，權限設為 `0600`。使用系統信任的憑證時可省略 `ca_file`。多個來源用 `--remote 名稱` 選擇。
+
+```bash
+./bin/rag config validate       # 離線檢查設定、Token 檔與 CA
+./bin/rag capabilities
+./bin/rag quota
+./bin/rag --json repo list
+./bin/rag repo --help
+./bin/rag language --help
+```
+
+`--language` 只影響本次命令。`language set` 會更新帳戶偏好，需要 `profile:language` 權限。刪除倉庫必須提供完整 ID 和 `--confirm`。
+
+本機驗收：準備好兩個 Go 模組的依賴快取及 GCC 後，執行 `GOPROXY=off GOWORK=off go test -mod=readonly ./...`。測試會自行啟動臨時回環服務並清理。
