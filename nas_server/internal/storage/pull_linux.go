@@ -286,21 +286,29 @@ func (s *Store) PullManifest(ctx context.Context, owner, sid, after string, limi
 	if err != nil {
 		return transaction.ManifestPage{}, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT l.id, l.kind, l.size_bytes, o.payload FROM leases l
-		LEFT JOIN objects o ON o.storage_key = l.storage_key AND o.id = l.id
-		WHERE l.session = ? AND l.id > ? ORDER BY l.id LIMIT ?`, session.ID, after, limit+1)
+	// SQLite reads BLOB lengths without fetching the bytes. Keep the BLOB
+	// lookup inside CASE so the ordered window and the lookahead carry only
+	// scalars. A missing payload costs zero bytes and still fails verification.
+	rows, err := s.db.QueryContext(ctx, `SELECT l.id, l.kind, l.size_bytes,
+		SUM(COALESCE(length(o.payload), 0)) OVER w,
+		CASE WHEN l.kind<>1 AND row_number() OVER w <= ? AND SUM(COALESCE(length(o.payload), 0)) OVER w <= ?
+			THEN (SELECT payload FROM objects WHERE storage_key=l.storage_key AND id=l.id) END
+		FROM leases l LEFT JOIN objects o ON o.storage_key=l.storage_key AND o.id=l.id
+		WHERE l.session=? AND l.id>?
+		WINDOW w AS (ORDER BY l.id ROWS UNBOUNDED PRECEDING)
+		ORDER BY l.id LIMIT ?`, limit, objectfmt.MaxPayloadBytes, session.ID, after, limit+1)
 	if err != nil {
 		return transaction.ManifestPage{}, err
 	}
 	defer rows.Close()
 	page := transaction.ManifestPage{Objects: []transaction.Descriptor{}}
-	var carried int64
 	for rows.Next() {
 		var d transaction.Descriptor
-		if err := rows.Scan(&d.ID, &d.Kind, &d.Size, &d.Payload); err != nil {
+		var carried int64
+		if err := rows.Scan(&d.ID, &d.Kind, &d.Size, &carried, &d.Payload); err != nil {
 			return transaction.ManifestPage{}, err
 		}
-		if len(page.Objects) == limit || (len(page.Objects) > 0 && carried+int64(len(d.Payload)) > objectfmt.MaxPayloadBytes) {
+		if len(page.Objects) == limit || (len(page.Objects) > 0 && carried > objectfmt.MaxPayloadBytes) {
 			last := page.Objects[len(page.Objects)-1].ID
 			page.Next = &last
 			break
@@ -310,7 +318,6 @@ func (s *Store) PullManifest(ctx context.Context, owner, sid, after string, limi
 				return transaction.ManifestPage{}, reserveIncomplete(d.ID, "inventory payload does not match the lease")
 			}
 		}
-		carried += int64(len(d.Payload))
 		page.Objects = append(page.Objects, d)
 	}
 	return page, rows.Err()

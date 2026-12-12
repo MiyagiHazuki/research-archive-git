@@ -553,17 +553,16 @@ func withinBudgets(ctx context.Context, tx *sql.Tx, session transaction.Session,
 	return nil
 }
 
-// insertPart writes the part, then every object, its edges and finally the
-// payloads. A foreign key lookup into the WITHOUT ROWID staged_objects reads
-// the whole row it lands on, so a payload that is present while edges are
-// written costs its size for every edge: a 3 MiB Tree turns 131,072 inserts
-// from 0.2 s into 25 s under the write lock. Objects therefore go in empty,
-// their edges follow, and only then are the payloads filled in. Lookups from
-// a later part still pay for payloads earlier parts stored; only the schema,
-// whose staged_edges references a table that holds payloads, can remove that.
-// A descriptor belongs to exactly one part, so an object another part staged
-// is a conflict and nothing of this part is written.
+// insertPart writes edges before filling payloads. WITHOUT ROWID stores the
+// BLOB in the primary B-tree: even probing a different session can otherwise
+// read a multi-MiB overflow chain for every edge. A key-only copy of the
+// existing primary key makes these FK probes independent of payload size.
+// Build it lazily, including on existing or restored v12 databases. Its
+// contents expire with the staging rows; it adds no new uniqueness rule.
 func insertPart(ctx context.Context, tx *sql.Tx, sid string, part int, staged *stagedPart) error {
+	if _, err := tx.ExecContext(ctx, "CREATE UNIQUE INDEX IF NOT EXISTS staged_object_keys ON staged_objects(session,id)"); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, "INSERT INTO manifest_parts(session,part,digest,size_bytes) VALUES(?,?,?,?)", sid, part, staged.digest[:], staged.size); err != nil {
 		return err
 	}

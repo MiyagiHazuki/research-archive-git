@@ -80,7 +80,7 @@ func newHandler(tokens *auth.Tokens, store RepoStore, pushes ...Pushes) *handler
 	}
 	if len(pushes) == 1 {
 		history, _ := pushes[0].(Histories)
-		return &handler{tokens: tokens, store: store, pushes: pushes[0], hist: history}
+		return &handler{tokens: tokens, store: store, pushes: pushes[0], hist: history, snapshots: make(chan struct{}, maxSnapshotWork)}
 	}
 	return &handler{tokens: tokens, store: store}
 }
@@ -91,6 +91,7 @@ type handler struct {
 	pushes    Pushes // nil until transfers are wired in
 	hist      Histories
 	lifecycle Lifecycle
+	snapshots chan struct{} // includes parsing, storage work and writing the reply
 }
 
 type routeKey struct{}
@@ -149,6 +150,14 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Allow", strings.Join(ep.methods, ", "))
 		h.fail(w, r, methodNotAllowed())
 		return
+	}
+	// Take a slot before the database lookup, not after reading a body or
+	// decoding a graph. A busy writer must not accumulate queued manifests.
+	if needsSnapshotSlot(ep, r.ContentLength) {
+		if !h.admitSnapshot(w, r) {
+			return
+		}
+		defer func() { <-h.snapshots }()
 	}
 	grant, ok := h.authenticate(w, r)
 	if !ok {

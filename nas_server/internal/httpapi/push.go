@@ -5,6 +5,7 @@ package httpapi
 // errors to statuses and never decides anything about a transaction itself.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -242,7 +243,19 @@ func (h *handler) stagePart(w http.ResponseWriter, r *http.Request, g auth.Grant
 		h.fail(w, r, payloadTooLargeAt(transaction.MaxPartBytes))
 		return
 	}
-	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, transaction.MaxPartBytes))
+	// Read the exact wire bytes once. Reserve the final EOF probe as well,
+	// otherwise bytes.Buffer can double even at the maximum legal size.
+	size, limit := r.ContentLength, int64(transaction.MaxPartBytes)
+	if size < 0 {
+		size = limit
+	} else if size <= smallPartBytes {
+		// Enforce the same bound used for admission even for custom HTTP handlers.
+		limit = smallPartBytes
+	}
+	var body bytes.Buffer
+	body.Grow(int(size) + bytes.MinRead)
+	_, err := body.ReadFrom(http.MaxBytesReader(w, r.Body, limit))
+	raw := body.Bytes()
 	if err != nil {
 		if r.Context().Err() != nil {
 			h.failRetry(w, r, requestTimeout(), true)

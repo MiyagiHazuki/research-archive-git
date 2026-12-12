@@ -88,6 +88,7 @@ func Listen(cfg TLSConfig, h http.Handler) (*HTTPS, error) {
 		// net/http's diagnostic strings can contain unauthenticated network input.
 		ErrorLog: log.New(io.Discard, "", 0),
 	}
+	boundHTTP2(srv)
 	return &HTTPS{ln: &boundedListener{Listener: ln, slots: make(chan struct{}, maxConnections), done: make(chan struct{})}, server: srv}, nil
 }
 

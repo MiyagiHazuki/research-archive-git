@@ -4,7 +4,6 @@ package storage
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"log/slog"
 	"net/url"
@@ -77,11 +76,10 @@ func (s *Store) openRestoreAudit(ctx context.Context) error {
 		}
 	}
 	u := url.URL{Scheme: "file", Path: path, RawQuery: "_journal_mode=WAL&_synchronous=FULL&_busy_timeout=3000&_txlock=immediate"}
-	j, err := sql.Open("sqlite3", u.String())
+	j, err := openSQLite(u.String(), 1)
 	if err != nil {
 		return err
 	}
-	j.SetMaxOpenConns(1)
 	if _, err = j.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY,id TEXT NOT NULL UNIQUE,time_ns INTEGER NOT NULL,uid INTEGER NOT NULL,gid INTEGER NOT NULL,action TEXT NOT NULL,target TEXT NOT NULL,outcome TEXT NOT NULL) STRICT`); err != nil {
 		j.Close()
 		return err

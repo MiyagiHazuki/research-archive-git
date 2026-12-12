@@ -32,6 +32,7 @@ var repoID = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 type cliFixture struct {
 	dir, addr, user string
+	pid             int
 	env             []string
 	secrets         [][]byte
 	stop            func()
@@ -230,6 +231,7 @@ func (f *cliFixture) startServer(t *testing.T, withVolume bool) string {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
+	f.pid = cmd.Process.Pid
 	done := make(chan struct{})
 	go func() { _ = cmd.Wait(); close(done) }()
 	readLog := func() []byte {

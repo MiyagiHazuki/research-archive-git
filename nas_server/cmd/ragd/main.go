@@ -33,6 +33,7 @@ import (
 )
 
 func main() {
+	configureGoMemory()
 	lang := systemLanguage()
 	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{ReplaceAttr: logAttr}))
 	slog.SetDefault(logger)
@@ -80,6 +81,9 @@ func serve(cfg config.Config) error {
 		if cfg.Database, err = defaultDatabase(); err != nil {
 			return err
 		}
+	}
+	if err := storage.LimitSQLiteMemory(ctx); err != nil {
+		return metadataFailure(cfg.Database, err)
 	}
 	store, err := storage.OpenDaemon(ctx, cfg.Database)
 	if err != nil {

@@ -13,7 +13,6 @@ import (
 	"strings"
 	"sync"
 
-	_ "github.com/mattn/go-sqlite3"
 	"rag.local/nas/migrations"
 )
 
@@ -40,11 +39,10 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	}
 	// URI escaping keeps punctuation in the filename separate from driver options.
 	u := url.URL{Scheme: "file", Path: abs, RawQuery: "_foreign_keys=on&_journal_mode=WAL&_synchronous=FULL&_busy_timeout=5000&_txlock=immediate"}
-	db, err := sql.Open("sqlite3", u.String())
+	db, err := openSQLite(u.String(), 1)
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(1)
 	store := &Store{db: db, path: abs}
 	mode, sync, err := store.Durability(ctx)
 	if err == nil && (!strings.EqualFold(mode, "wal") || sync != 2) {

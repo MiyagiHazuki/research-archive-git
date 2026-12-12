@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -795,8 +794,7 @@ func (c Catalog) diagnoseSQLite(ctx context.Context) (d SQLiteDiagnosis, sysDev 
 // a private read-only connection to the same file and closes it again.
 // Nothing is written: a corruption is reported, never repaired.
 func (s *Store) integrityCheck(ctx context.Context) (lines []string, violations int64, err error) {
-	u := url.URL{Scheme: "file", Path: s.path, RawQuery: "mode=ro&_busy_timeout=5000"}
-	db, err := sql.Open("sqlite3", u.String())
+	db, err := openReadonly(s.path)
 	if err != nil {
 		return nil, 0, err
 	}

@@ -34,6 +34,15 @@ docs/
 scratch/
 .*/
 
+# Server resource limits and self-contained memory regression tests.
+!/nas_server/deployments/
+!/nas_server/deployments/ragd.service
+!/nas_server/cmd/ragd/memory_test.go
+!/nas_server/cmd/ragd/restore_controls_linux_test.go
+!/nas_server/internal/httpapi/memory_test.go
+!/nas_server/internal/storage/sqlite_memory_linux_test.go
+!/nas_server/internal/storage/verification_memory_linux_test.go
+
 # Client: only source, embedded catalogs, build inputs and reviewed docs.
 !/nas_client/
 !/nas_client/README.md

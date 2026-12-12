@@ -185,7 +185,9 @@ func openBackupRegistry(ctx context.Context, c Catalog) (*backupRegistry, error)
 		r.dir.Close()
 		return nil, err
 	}
-	if r.db, err = sql.Open("sqlite3", registryDSN(r.dir)); err != nil {
+	// Record holds its transaction while calling the reference producer.
+	// Leave a second connection for a reader during that callback.
+	if r.db, err = openSQLite(registryDSN(r.dir), 2); err != nil {
 		r.dir.Close()
 		return nil, fmt.Errorf("%w: registry not opened: %s", ErrBackupInvalid, failureClass(err))
 	}

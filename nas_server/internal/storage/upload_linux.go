@@ -85,10 +85,10 @@ func (s *Store) EndSession(ctx context.Context, owner, sid string, expire bool) 
 	if _, err = tx.ExecContext(ctx, "UPDATE sessions SET state=? WHERE id=?", state, sid); err != nil {
 		return p, err
 	}
-	for _, q := range []string{"DELETE FROM leases WHERE session=?", "DELETE FROM manifest_parts WHERE session=?"} {
-		if _, err = tx.ExecContext(ctx, q, sid); err != nil {
-			return p, err
-		}
+	// Delete edges first, as in finalize. Cascading from the parts can
+	// otherwise repeatedly access the payload of the same large Tree.
+	if err = releaseLeases(ctx, tx, sid); err != nil {
+		return p, err
 	}
 	if err = refreshQuota(ctx, tx, p.StorageKey); err != nil {
 		return p, err

@@ -351,11 +351,11 @@ func (s *Store) verifyIndexed(ctx context.Context, session transaction.Session, 
 	if err != nil {
 		return finalizeIncomplete(l.id, "inventory bytes do not decode: "+err.Error())
 	}
-	stored, err := s.objectEdges(ctx, session.StorageKey, l.id)
+	match, err := s.matchObjectEdges(ctx, session.StorageKey, l.id, edges)
 	if err != nil {
 		return err
 	}
-	if !sameEdges(edges, stored) {
+	if !match {
 		return finalizeIncomplete(l.id, "inventory references differ from its payload")
 	}
 	return nil
@@ -395,41 +395,29 @@ func payloadEdges(kind objectfmt.Kind, payload []byte) ([]Edge, error) {
 	}
 }
 
-type storedEdge struct {
-	ordinal int
-	target  string
-	kind    int
-	length  sql.NullInt64
-}
-
-func (s *Store) objectEdges(ctx context.Context, key, source string) ([]storedEdge, error) {
+// matchObjectEdges compares the inventory in wire order. Only the payload's
+// edge count is trusted to be bounded; one extra row proves a mismatch.
+func (s *Store) matchObjectEdges(ctx context.Context, key, source string, edges []Edge) (bool, error) {
 	rows, err := s.db.QueryContext(ctx, "SELECT ordinal, target, kind, expected_length FROM object_edges WHERE storage_key=? AND source=? ORDER BY ordinal", key, source)
 	if err != nil {
-		return nil, err
+		return false, err
 	}
 	defer rows.Close()
-	var stored []storedEdge
-	for rows.Next() {
-		var e storedEdge
-		if err := rows.Scan(&e.ordinal, &e.target, &e.kind, &e.length); err != nil {
-			return nil, err
-		}
-		stored = append(stored, e)
-	}
-	return stored, rows.Err()
-}
-
-func sameEdges(edges []Edge, stored []storedEdge) bool {
-	if len(edges) != len(stored) {
-		return false
-	}
+	var ordinal, kind int
+	var target string
+	var length sql.NullInt64
 	for i, e := range edges {
-		g := stored[i]
-		if g.ordinal != i || g.target != e.ID || g.kind != e.Kind || (g.length.Valid != (e.Length != nil)) || (e.Length != nil && g.length.Int64 != *e.Length) {
-			return false
+		if !rows.Next() {
+			return false, rows.Err()
+		}
+		if err := rows.Scan(&ordinal, &target, &kind, &length); err != nil {
+			return false, err
+		}
+		if ordinal != i || target != e.ID || kind != e.Kind || length.Valid != (e.Length != nil) || (e.Length != nil && length.Int64 != *e.Length) {
+			return false, rows.Err()
 		}
 	}
-	return true
+	return !rows.Next(), rows.Err()
 }
 
 // settlePush is the one transaction that moves HEAD, records the commit and

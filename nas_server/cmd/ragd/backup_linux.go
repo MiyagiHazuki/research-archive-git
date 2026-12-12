@@ -135,6 +135,15 @@ type controlSnapshot struct {
 	lastGC *adminapi.Job
 }
 
+// The bounded snapshot belongs to the whole exclusive restore. Once the
+// new DB is installed its job row already says done, but closing the stage,
+// registry and scratch files can still take time. Publish that row only
+// after admission has reopened and before releasing the single scan slot.
+func (m *maintenance) exclusiveRestore(ctx context.Context, run func(context.Context) error) error {
+	defer func() { m.controls.Lock(); m.frozen = nil; m.controls.Unlock() }()
+	return m.admission.Exclusive(ctx, admin.ActionBackupRestore, run)
+}
+
 func (m *maintenance) restoreControls(ctx context.Context, apply func() error) error {
 	m.controls.Lock()
 	jobs, err := m.jobs.List(ctx, "")
@@ -149,7 +158,6 @@ func (m *maintenance) restoreControls(ctx context.Context, apply func() error) e
 	if err != nil {
 		return err
 	}
-	defer func() { m.controls.Lock(); m.frozen = nil; m.controls.Unlock() }()
 	return apply()
 }
 func (s *controlSnapshot) query(action string, in adminapi.MaintenanceRequest) (any, error) {

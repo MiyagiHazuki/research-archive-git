@@ -47,7 +47,7 @@ func newMaintenance(c storage.Catalog, socket string, gid uint32, rate int64, in
 				err = m.catalog.Store.BackupCompleted(context.WithoutCancel(ctx), time.Now(), m.backupInterval)
 			}
 		case admin.ActionBackupRestore:
-			err = m.admission.Exclusive(ctx, in.Action, func(work context.Context) error {
+			err = m.exclusiveRestore(ctx, func(work context.Context) error {
 				var e error
 				p, e = m.catalog.RestoreBackup(work, id, in.Backup, report)
 				return e

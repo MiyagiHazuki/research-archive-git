@@ -1,0 +1,111 @@
+# ragd：Research Archive Git 服務守護進程的 systemd 單元。
+#
+# 佈署位置與相關檔案（見 deployments/OPERATIONS.md）：
+#   /usr/local/bin/ragd          守護進程本體（僅 root 可寫）
+#   /etc/ragd/ragd.toml          設定檔；本機預設只開管理 socket，不改檔即不對外服務
+#   /etc/ragd/certs/             啟用遠程 HTTPS 時的私有 TLS 憑證與私鑰
+#   /var/lib/ragd/               SQLite 元數據（StateDirectory，ragd:ragd 0700）
+#   /run/ragd/admin.sock         本地管理 socket（ragd:rag-admin 0660，由 ragd 建立）
+#   /srv/rag-data/               選用的已驗證資料卷（依 ragd.toml 決定是否掛接）
+#
+# 帳戶：ragd 以專用系統帳戶 ragd（主群組 ragd）運行，另以補充群組 rag-admin
+# 取得把 socket 交給運維群組的資格；rag-admin 的成員才能用 ragctl 管理。
+# 進程不保留任何 capability，並以 seccomp 與只讀檔案系統隔離。
+
+[Unit]
+Description=Research Archive Git server daemon (ragd)
+# 預設只聽本地 socket，不依賴網路；啟用 https_listen 時可用 drop-in 加上
+# Wants=/After=network-online.target（見 OPERATIONS.md）。
+After=local-fs.target
+StartLimitIntervalSec=60s
+StartLimitBurst=5
+
+[Service]
+Type=exec
+User=ragd
+Group=ragd
+SupplementaryGroups=rag-admin
+
+# 設定檔優先，明確給出的命令列旗標才會覆蓋同名設定（見 cmd/ragd/settings.go）。
+ExecStart=/usr/local/bin/ragd --config /etc/ragd/ragd.toml
+# ragd.toml 的 server.database 留空時，元數據仍落在可寫的狀態目錄內。
+Environment=XDG_STATE_HOME=/var/lib/ragd
+# 進程自行為每個檔案指定權限（0600/0700、socket 0660）；此處只是後備。
+UMask=0077
+
+# 日誌進 journald：ragd 以 slog 文字格式寫到 stdout/stderr。
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=ragd
+
+# /run/ragd：每次啟動重建、每次停止（含自動重啟前的停止）整個移除，
+# 所以崩潰後留下的 socket 不會擋住下一次啟動——ragd 拒絕覆蓋已存在的 socket 檔，
+# 單元也不以 rm 預先刪檔，避免誤刪另一個仍在服務的實例的 socket。
+# 0755：rag-admin 成員需要穿越目錄才能連線；存取邊界是 socket 本身（0660）。
+RuntimeDirectory=ragd
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=no
+
+# /var/lib/ragd：SQLite 元數據。已存在但擁有者不符的目錄會在啟動時被 systemd
+# 遞歸改正擁有者；不可把這裡指向與其他服務共用的目錄。
+StateDirectory=ragd
+StateDirectoryMode=0700
+
+# 選用的資料卷。ProtectSystem=strict 之下只有這裡列出的路徑可寫；
+# 前綴 "-" 表示路徑不存在時忽略，不自動掛載。自訂備份目的地需另以 drop-in 加入。
+ReadWritePaths=-/srv/rag-data
+
+Restart=on-failure
+RestartSec=5s
+TimeoutStartSec=30s
+# ragd 收到 SIGTERM 後先關 socket（最多 10 秒）並等後台任務完成目前的有限步驟。
+TimeoutStopSec=30s
+KillMode=mixed
+
+# 資源上限：與路由服務共用 4 GB 記憶體的四核 J1900。數值為起點，可由 drop-in 調整。
+LimitNOFILE=16384
+TasksMax=256
+# cgroup v2 計入 Go、SQLite、其他原生配置及檔案快取；優先回收，避免拖累路由服務。
+MemoryAccounting=yes
+MemoryHigh=384M
+MemoryMax=512M
+MemorySwapMax=0
+# Go 的回收目標與 SQLite 的 96 MiB 配置上限各自計算；保留其他原生配置的空間。
+Environment=GOMEMLIMIT=160MiB
+Environment=MALLOC_ARENA_MAX=2
+# 大型排序與臨時表使用中繼資料磁碟，避免落在以 RAM 支撐的 /tmp。
+Environment=SQLITE_TMPDIR=/var/lib/ragd
+# CPU：整個服務（含 GC、verify、backup 等維護任務）平均最多用滿一個核心；
+# 權重 25 讓核心在 CPU 與磁盤爭用時優先路由服務（預設權重 100）。
+CPUQuota=100%
+CPUWeight=25
+IOWeight=25
+
+# 不保留權限、不寫入系統檔案。
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+KeyringMode=private
+
+[Install]
+WantedBy=multi-user.target

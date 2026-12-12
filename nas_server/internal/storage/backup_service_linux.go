@@ -365,8 +365,9 @@ func (c Catalog) verifiedImage(ctx context.Context, id string, report func(image
 	if err != nil {
 		return info, err
 	}
-	defer db.Close()
-	if err = checkImage(ctx, db); err != nil {
+	// Release the page cache before opening the restore stage. The pinned
+	// image file stays open through the visit.
+	if err = errors.Join(checkImage(ctx, db), db.Close()); err != nil {
 		return info, err
 	}
 	if err = reg.verifyRefs(ctx, id); err != nil {

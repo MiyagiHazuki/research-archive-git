@@ -14,13 +14,9 @@ import (
 	"rag.local/nas/migrations"
 )
 
-// Page sizes of the stage scans: keyset pages of inventory rows, closed
-// before any Block is opened, and of registry references. A page of
-// structured payloads also ends at a byte bound.
-const (
-	restorePageObjects = 512
-	restorePagePayload = 32 << 20
-)
+// Stage scans page inventory identifiers and registry references, closing
+// the rows before fetching a payload, opening a Block or writing progress.
+const restorePageObjects = 512
 
 // restorePair is one identifier row of a two-column keyset scan.
 type restorePair struct{ key, id string }
@@ -346,8 +342,8 @@ func (r *restoreRun) validate(ctx context.Context, stage *sql.DB, stagePath stri
 // each member row is an identical inventory row, each root is a Tree member,
 // each edge of a member names a member of the same commit with the edge's
 // kind and Block length, and each structured member hashes to its
-// identifier with exactly the edges it declares. Rows are paged and closed
-// before the next page; memory stays bounded by a page of payloads.
+// identifier with exactly the edges it declares. Only one structured
+// payload and its decoded references are needed at a time.
 func (r *restoreRun) inventory(ctx context.Context, stage *sql.DB) error {
 	if err := r.phase(restorePhaseInventory); err != nil {
 		return err
@@ -414,76 +410,50 @@ func (r *restoreRun) inventory(ctx context.Context, stage *sql.DB) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		page, err := r.structuredPage(ctx, stage, afterKey, afterID)
+		page, err := restorePairs(ctx, stage, `SELECT o.storage_key, o.id FROM objects o WHERE o.kind<>1 AND (o.storage_key, o.id) > (?, ?)
+			AND EXISTS (SELECT 1 FROM snapshot_objects s JOIN commits c ON c.repo_id=s.repo_id AND c.id=s.commit_id AND c.retained=1
+				WHERE s.storage_key=o.storage_key AND s.id=o.id)
+			ORDER BY o.storage_key, o.id LIMIT ?`, afterKey, afterID, restorePageObjects)
 		if err != nil {
-			return err
+			return storageFailure("listing retained structured objects", err)
 		}
 		if len(page) == 0 {
 			return nil
 		}
-		afterKey, afterID = page[len(page)-1].key, page[len(page)-1].rec.ID
+		afterKey, afterID = page[len(page)-1].key, page[len(page)-1].id
 		for _, o := range page {
-			if err := r.structured(ctx, s, o.key, o.rec); err != nil {
+			if err := r.structured(ctx, s, o.key, o.id); err != nil {
 				return err
 			}
-			r.p.Scanned++
-			r.p.Bytes += o.rec.Size
-			r.unreported += o.rec.Size
-		}
-		if err := r.emit(false); err != nil {
-			return err
 		}
 	}
-}
-
-// restoreObject is a structured inventory object with its namespace.
-type restoreObject struct {
-	key string
-	rec ObjectRecord
-}
-
-// structuredPage reads the next page of structured objects that a retained
-// snapshot holds, after the cursor, cut at a byte bound; the rows are
-// closed before it returns.
-func (r *restoreRun) structuredPage(ctx context.Context, stage *sql.DB, afterKey, afterID string) ([]restoreObject, error) {
-	rows, err := stage.QueryContext(ctx, `SELECT o.storage_key, o.id, o.kind, o.size_bytes, o.payload FROM objects o WHERE o.kind<>1 AND (o.storage_key, o.id) > (?, ?)
-		AND EXISTS (SELECT 1 FROM snapshot_objects s JOIN commits c ON c.repo_id=s.repo_id AND c.id=s.commit_id AND c.retained=1
-			WHERE s.storage_key=o.storage_key AND s.id=o.id)
-		ORDER BY o.storage_key, o.id LIMIT ?`, afterKey, afterID, restorePageObjects)
-	if err != nil {
-		return nil, storageFailure("listing retained structured objects", err)
-	}
-	defer rows.Close()
-	var page []restoreObject
-	var bytes int64
-	for rows.Next() {
-		var o restoreObject
-		if err := rows.Scan(&o.key, &o.rec.ID, &o.rec.Kind, &o.rec.Size, &o.rec.Payload); err != nil {
-			return nil, storageFailure("listing retained structured objects", err)
-		}
-		page = append(page, o)
-		if bytes += o.rec.Size; bytes >= restorePagePayload {
-			break
-		}
-	}
-	return page, errors.Join(rows.Err(), rows.Close())
 }
 
 // structured requires one structured inventory object to be its identifier's
 // canonical bytes and to carry exactly the edges those bytes declare.
-func (r *restoreRun) structured(ctx context.Context, s *Store, key string, rec ObjectRecord) error {
+func (r *restoreRun) structured(ctx context.Context, s *Store, key, id string) error {
+	rec, err := s.Object(ctx, key, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return refuseImage("a retained structured object is missing: " + id)
+	}
+	if err != nil {
+		return storageFailure("reading a retained structured object", err)
+	}
 	edges, err := PrepareMetadata(rec)
 	if err != nil {
 		return refuseImage("a retained structured object is not its identifier's bytes: " + rec.ID)
 	}
-	stored, err := s.objectEdges(ctx, key, rec.ID)
+	match, err := s.matchObjectEdges(ctx, key, rec.ID, edges)
 	if err != nil {
 		return storageFailure("reading a structured object's edges", err)
 	}
-	if !sameEdges(edges, stored) {
+	if !match {
 		return refuseImage("a retained structured object's edges differ from its bytes: " + rec.ID)
 	}
-	return nil
+	r.p.Scanned++
+	r.p.Bytes += rec.Size
+	r.unreported += rec.Size
+	return r.emit(false)
 }
 
 // blocks hashes every Block that a retained snapshot holds against its

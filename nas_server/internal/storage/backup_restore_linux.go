@@ -394,6 +394,9 @@ func (r *restoreRun) transplant(ctx context.Context, conn *sql.Conn, stagePath s
 			_, _ = conn.ExecContext(context.WithoutCancel(ctx), "DETACH DATABASE stage")
 		}
 	}()
+	if _, err := conn.ExecContext(ctx, sqliteStageMemory); err != nil {
+		return storageFailure("configuring the attached restore stage", err)
+	}
 	if err := r.carry(ctx, conn); err != nil {
 		return err
 	}
@@ -595,22 +598,12 @@ func (r *restoreRun) confirm(conn *sql.Conn) error {
 // keys on, WAL with FULL durability and immediate write transactions, one
 // connection at a time.
 func openStage(path string) (*sql.DB, error) {
-	db, err := openMetadataFile(path, "_foreign_keys=on&_journal_mode=WAL&_synchronous=FULL&_busy_timeout=5000&_txlock=immediate")
-	if err != nil {
-		return nil, err
-	}
-	db.SetMaxOpenConns(1)
-	return db, nil
+	return openMetadataFile(path, "_foreign_keys=on&_journal_mode=WAL&_synchronous=FULL&_busy_timeout=5000&_txlock=immediate")
 }
 
 // openReadonly opens a verified image for reading only.
 func openReadonly(path string) (*sql.DB, error) {
-	db, err := openMetadataFile(path, "mode=ro&_busy_timeout=5000")
-	if err != nil {
-		return nil, err
-	}
-	db.SetMaxOpenConns(1)
-	return db, nil
+	return openMetadataFile(path, "mode=ro&_busy_timeout=5000")
 }
 
 func openMetadataFile(path, query string) (*sql.DB, error) {
@@ -622,7 +615,7 @@ func openMetadataFile(path, query string) (*sql.DB, error) {
 		return nil, err
 	}
 	u := url.URL{Scheme: "file", Path: abs, RawQuery: query}
-	return sql.Open("sqlite3", u.String())
+	return openSQLite(u.String(), 1)
 }
 
 // clearStage removes what a crashed earlier restore left at the stage path,
