@@ -15,6 +15,11 @@ import (
 	"rag.local/client/internal/config"
 	"rag.local/client/internal/protocol"
 	"rag.local/client/internal/remote"
+	"rag.local/client/internal/snapshot"
+	"rag.local/client/internal/state"
+	"rag.local/client/internal/transfer"
+	"rag.local/client/internal/worktree"
+	"rag.local/nas/pkg/objectfmt"
 )
 
 const (
@@ -74,11 +79,29 @@ func (c *cli) fail(stderr io.Writer, err error) int {
 		}
 	} else {
 		fmt.Fprintln(stderr, bearer.ReplaceAllLiteralString(d.Message, "[redacted]"))
+		if d.Status == http.StatusInsufficientStorage {
+			for _, key := range []string{"shortage_bytes", "shortage_objects"} {
+				if n, ok := d.Details[key].(json.Number); ok && n.String() != "0" {
+					fmt.Fprintf(stderr, "%s: %s\n", c.text("label."+key), n)
+				}
+			}
+		}
+		if d.Status == http.StatusConflict && d.Code == "head_conflict" {
+			if head, ok := d.Details["head"].(string); ok {
+				if _, err := objectfmt.ParseID(head); err == nil {
+					fmt.Fprintln(stderr, "HEAD:", head)
+				}
+			}
+		}
 	}
 	return exit
 }
 
 func (c *cli) classify(err error) (int, diagnostic) {
+	var stale *transfer.HeadConflict
+	if errors.As(err, &stale) {
+		return exitConflict, diagnostic{Code: "head_conflict", Message: fmt.Sprintf("%s (base_head: %s, HEAD: %s)", c.text("error.head"), displayHead(stale.Base), displayHead(stale.Head)), Details: map[string]any{"base_head": stale.Base, "head": stale.Head}}
+	}
 	var api *protocol.APIError
 	if errors.As(err, &api) {
 		return httpExit(api.Status, api.Code), diagnostic{
@@ -112,6 +135,21 @@ func (c *cli) classify(err error) (int, diagnostic) {
 		{remote.ErrIncompatible, exitRuntime, "incompatible", "error.incompatible"},
 		{remote.ErrProtocol, exitRuntime, "invalid_response", "error.protocol"},
 		{errOutput, exitRuntime, "output_error", "error.output"},
+		{transfer.ErrUnbound, exitConflict, "not_initialized", "error.unbound"},
+		{transfer.ErrBound, exitConflict, "already_initialized", "error.bound"},
+		{transfer.ErrOrigin, exitConflict, "origin_mismatch", "error.origin"},
+		{transfer.ErrDirty, exitConflict, "local_changes", "error.dirty"},
+		{transfer.ErrIdle, exitConflict, "no_transfer", "error.idle"},
+		{transfer.ErrTerminal, exitConflict, "session_ended", "error.terminal"},
+		{transfer.ErrDisabled, exitUnavailable, "transfers_disabled", "error.disabled"},
+		{transfer.ErrPending, exitConflict, "pending_transfer", "state.PENDING"},
+		{state.ErrLocked, exitConflict, "workspace_locked", "error.locked"},
+		{state.ErrUnsafe, exitArgument, "unsafe_path", "error.unsafe"},
+		{worktree.ErrUnsafe, exitArgument, "unsafe_path", "error.unsafe"},
+		{worktree.ErrChanged, exitConflict, "source_changed", "error.changed"},
+		{snapshot.ErrLimit, exitArgument, "snapshot_limit", "error.limit"},
+		{transfer.ErrInvalid, exitRuntime, "integrity_error", "error.integrity"},
+		{transfer.ErrLocal, exitRuntime, "workspace_error", "error.runtime"},
 	} {
 		if errors.Is(err, e.cause) {
 			return e.exit, diagnostic{Code: e.code, Message: c.text(e.key)}

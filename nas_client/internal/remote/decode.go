@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"rag.local/client/internal/protocol"
+	"rag.local/nas/pkg/objectfmt"
 )
 
 // The wire structs are the field lists. Plain json.Unmarshal would accept
@@ -56,23 +57,12 @@ func decodeObject(d *json.Decoder, out any) bool {
 
 func decodeField(d *json.Decoder, field reflect.Value) bool {
 	switch dst := field.Addr().Interface().(type) {
-	case *protocol.Chunking:
+	case *protocol.Chunking, *protocol.Repo:
 		return decodeObject(d, dst)
 	case *[]protocol.Repo:
-		start, err := d.Token()
-		if err != nil || start != json.Delim('[') {
-			return false
-		}
-		*dst = []protocol.Repo{}
-		for d.More() {
-			var repo protocol.Repo
-			if len(*dst) >= protocol.MaxListLimit || !decodeObject(d, &repo) {
-				return false
-			}
-			*dst = append(*dst, repo)
-		}
-		_, err = d.Token()
-		return err == nil
+		return decodeList(d, dst)
+	case *[]objectfmt.ID:
+		return decodeList(d, dst)
 	case *json.RawMessage:
 		return d.Decode(dst) == nil && ((*dst)[0] == '{' || string(*dst) == "null")
 	default:
@@ -82,4 +72,23 @@ func decodeField(d *json.Decoder, field reflect.Value) bool {
 		}
 		return json.Unmarshal(raw, dst) == nil
 	}
+}
+
+// Decode each element under the same null and shape rules as a required
+// field. Unmarshalling a whole []objectfmt.ID would accept null as a zero ID.
+func decodeList[T any](d *json.Decoder, dst *[]T) bool {
+	start, err := d.Token()
+	if err != nil || start != json.Delim('[') {
+		return false
+	}
+	*dst = []T{}
+	for d.More() {
+		var item T
+		if len(*dst) >= protocol.MaxListLimit || !decodeField(d, reflect.ValueOf(&item).Elem()) {
+			return false
+		}
+		*dst = append(*dst, item)
+	}
+	_, err = d.Token()
+	return err == nil
 }

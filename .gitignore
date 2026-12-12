@@ -50,7 +50,14 @@ scratch/
 !/nas_client/internal/i18n/
 !/nas_client/internal/protocol/
 !/nas_client/internal/remote/
+!/nas_client/internal/snapshot/
+!/nas_client/internal/state/
+!/nas_client/internal/transfer/
+!/nas_client/internal/worktree/
 !/nas_client/internal/*/*.go
+!/nas_client/migrations/
+!/nas_client/migrations/schema.go
+!/nas_client/migrations/[0-9][0-9][0-9]_*.sql
 !/nas_client/internal/i18n/catalog/
 !/nas_client/internal/i18n/catalog/*/
 !/nas_client/internal/i18n/catalog/*/cli.json

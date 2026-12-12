@@ -109,6 +109,7 @@ func (c *cli) commands() *cobra.Command {
 		},
 	})
 	root.AddCommand(cfg, c.capabilities(), c.quota(), c.repos(), c.language())
+	c.addTransfers(root)
 	return root
 }
 
@@ -182,7 +183,7 @@ func (c *cli) help(cmd *cobra.Command) error {
 			name = "-" + f.Shorthand + ", " + name
 		}
 		if f.NoOptDefVal == "" {
-			value := map[string]string{"config": "FILE", "remote": "NAME", "language": "TAG", "limit": "N", "cursor": "ID"}[f.Name]
+			value := map[string]string{"config": "FILE", "remote": "NAME", "language": "TAG", "limit": "N", "cursor": "ID", "message": "TEXT"}[f.Name]
 			name += " " + value
 		}
 		fmt.Fprintf(tw, "  %s\t%s\n", name, c.text(f.Usage))

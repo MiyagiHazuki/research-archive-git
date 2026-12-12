@@ -142,6 +142,10 @@ func TestTokenFormatAndProtection(t *testing.T) {
 	}
 	checkCredentialError(t, Remote{TokenFile: link}, ErrToken)
 	checkCredentialError(t, Remote{TokenFile: dir}, ErrToken)
+	if err := os.Link(r.TokenFile, filepath.Join(dir, "untracked-copy")); err != nil {
+		t.Fatal(err)
+	}
+	checkCredentialError(t, r, ErrToken)
 }
 
 func TestFIFORejectedWithoutWriter(t *testing.T) {

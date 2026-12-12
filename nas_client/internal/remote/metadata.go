@@ -84,12 +84,9 @@ func validRepo(repo protocol.Repo) bool {
 	return protocol.ValidRepoID(repo.ID) && protocol.ValidName(repo.Name) && protocol.ValidName(repo.Owner)
 }
 
-// ListRepos reads just one page, strictly after cursor. Zero requests the
-// default limit; NextCursor, when present, must identify the final row.
-func (c *Client) ListRepos(ctx context.Context, cursor string, limit int) (protocol.RepoList, error) {
-	if cursor != "" && !protocol.ValidRepoID(cursor) || limit < 0 || limit > protocol.MaxListLimit {
-		return protocol.RepoList{}, ErrArgument
-	}
+// pagePath encodes a validated cursor and limit, returning the effective
+// limit even when the request leaves it to the server default.
+func pagePath(path, cursor string, limit int) (string, int) {
 	query := url.Values{}
 	if cursor != "" {
 		query.Set("cursor", cursor)
@@ -99,10 +96,19 @@ func (c *Client) ListRepos(ctx context.Context, cursor string, limit int) (proto
 	} else {
 		limit = protocol.DefaultListLimit
 	}
-	path := "/repos"
 	if len(query) > 0 {
 		path += "?" + query.Encode()
 	}
+	return path, limit
+}
+
+// ListRepos reads just one page, strictly after cursor. Zero requests the
+// default limit; NextCursor, when present, must identify the final row.
+func (c *Client) ListRepos(ctx context.Context, cursor string, limit int) (protocol.RepoList, error) {
+	if cursor != "" && !protocol.ValidRepoID(cursor) || limit < 0 || limit > protocol.MaxListLimit {
+		return protocol.RepoList{}, ErrArgument
+	}
+	path, limit := pagePath("/repos", cursor, limit)
 	var page protocol.RepoList
 	if _, err := c.exchange(ctx, http.MethodGet, path, nil, http.StatusOK, &page); err != nil {
 		return protocol.RepoList{}, err

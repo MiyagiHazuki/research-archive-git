@@ -1,8 +1,8 @@
 # rag
 
-Linux／WSL2 用戶端。可查配額、管理倉庫和設定帳戶語言。檔案上傳與下載尚未開放。
+Linux／WSL2 用戶端。可查配額、管理倉庫、上傳快照及續傳。
 
-在 `nas_client/` 執行（Go 1.23 以上，同層需有 `nas_server/`）：
+在 `nas_client/` 執行（Go 1.23 以上、GCC、CGO，工作區放在 Linux 檔案系統，同層需有 `nas_server/`）：
 
 ```bash
 go build -o ./bin/rag ./cmd/rag
@@ -28,6 +28,16 @@ ca_file = "local-ca.pem"
 ./bin/rag --json repo list
 ./bin/rag repo --help
 ./bin/rag language --help
+```
+
+上傳需同時具有 `repo:read`、`repo:write`。將下列 ID 換成空倉庫的 ID。掃描包含隱藏檔，不讀取 Git 排除規則。
+
+```bash
+./bin/rag init ID ./data
+./bin/rag status ./data
+./bin/rag push ./data -m "第一版"
+./bin/rag resume ./data        # 中斷後續傳
+./bin/rag abort ./data         # 放棄未完成的傳輸
 ```
 
 `--language` 只影響本次命令。`language set` 會更新帳戶偏好，需要 `profile:language` 權限。刪除倉庫必須提供完整 ID 和 `--confirm`。

@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -66,30 +67,43 @@ func New(origin, token, language string, roots *x509.CertPool) (*Client, error) 
 func (c *Client) Close() { c.transport.CloseIdleConnections() }
 
 func (c *Client) exchange(ctx context.Context, method, path string, input any, status int, out any) (http.Header, error) {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
 	var body io.Reader
+	var contentType string
 	if input != nil {
 		data, err := json.Marshal(input)
 		if err != nil || len(data) > 4096 {
 			return nil, ErrArgument
 		}
-		body = bytes.NewReader(data)
+		body, contentType = bytes.NewReader(data), "application/json"
+	} else if method == http.MethodDelete {
+		body = emptyBody()
 	}
+	res, err := c.send(ctx, method, path, body, contentType, out, status)
+	if err != nil {
+		return nil, err
+	}
+	return res.Header, nil
+}
+
+// An empty, non-rewindable body keeps the transport from replaying a GET
+// on a reused connection or an empty mutation over HTTP/2.
+func emptyBody() io.Reader { return io.NopCloser(http.NoBody) }
+
+// send consumes and closes the JSON reply. Only the status and headers are
+// available to callers. The endpoint bounds any raw request before calling.
+func (c *Client) send(ctx context.Context, method, path string, body io.Reader, contentType string, out any, statuses ...int) (*http.Response, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
 	if err != nil {
 		return nil, ErrArgument
 	}
-	// Do not offer the transport a rewindable body. HTTP/2 treats nil and
-	// http.NoBody as replayable, even on a DELETE without an idempotency key.
+	// NewRequest recognizes bytes.Reader and would otherwise allow replays.
 	req.GetBody = nil
-	if method == http.MethodDelete {
-		req.Body = io.NopCloser(http.NoBody)
-	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("Accept", "application/json")
-	if input != nil {
-		req.Header.Set("Content-Type", "application/json")
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
 	}
 	if c.language != "" {
 		req.Header.Set("Accept-Language", c.language)
@@ -102,7 +116,8 @@ func (c *Client) exchange(ctx context.Context, method, path string, input any, s
 		return nil, errors.Join(ErrUnavailable, ctx.Err())
 	}
 	defer res.Body.Close()
-	if res.StatusCode != status && (res.StatusCode < 400 || res.StatusCode > 599) {
+	success := slices.Contains(statuses, res.StatusCode)
+	if !success && (res.StatusCode < 400 || res.StatusCode > 599) {
 		return nil, ErrProtocol
 	}
 	media, params, err := mime.ParseMediaType(res.Header.Get("Content-Type"))
@@ -118,7 +133,7 @@ func (c *Client) exchange(ctx context.Context, method, path string, input any, s
 	if len(data) > maxReplyBytes {
 		return nil, ErrProtocol
 	}
-	if res.StatusCode != status {
+	if !success {
 		failure := &protocol.APIError{Status: res.StatusCode, RetryAfter: res.Header.Get("Retry-After")}
 		if !decode(data, failure) || failure.Code == "" || failure.Message == "" {
 			return nil, ErrProtocol
@@ -128,5 +143,5 @@ func (c *Client) exchange(ctx context.Context, method, path string, input any, s
 	if !decode(data, out) {
 		return nil, ErrProtocol
 	}
-	return res.Header, nil
+	return res, nil
 }
