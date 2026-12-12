@@ -63,6 +63,8 @@ TimeoutStopSec=30s
 KillMode=mixed
 
 # 資源上限：與路由服務共用 4 GB 記憶體的四核 J1900。數值為起點，可由 drop-in 調整。
+# 避免將含有 TLS 金鑰和存取憑證的程序記憶體寫入一般 core 檔案。
+LimitCORE=0
 LimitNOFILE=16384
 TasksMax=256
 # cgroup v2 計入 Go、SQLite、其他原生配置及檔案快取；優先回收，避免拖累路由服務。

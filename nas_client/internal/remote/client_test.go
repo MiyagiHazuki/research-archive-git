@@ -102,6 +102,18 @@ func TestUntrustedServer(t *testing.T) {
 	}
 }
 
+func TestTrustedCertificateStillRequiresMatchingName(t *testing.T) {
+	client := tlsClient(t, "", func(http.ResponseWriter, *http.Request) {
+		t.Error("request reached a server with the wrong certificate name")
+	})
+	// Keep the trusted test certificate and loopback address, change only
+	// the DNS identity the client expects the certificate to cover.
+	client.transport.TLSClientConfig.ServerName = "wrong-name.invalid"
+	if _, err := client.Quota(context.Background()); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("unexpected TLS result: %v", err)
+	}
+}
+
 func TestRejectRedirectBeforeFollowing(t *testing.T) {
 	var calls atomic.Int32
 	c := tlsClient(t, "", func(w http.ResponseWriter, r *http.Request) {

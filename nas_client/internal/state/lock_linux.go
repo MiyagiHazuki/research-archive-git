@@ -16,12 +16,17 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
-// Open reserves a canonical workspace path (including a not-yet-created
-// destination). Close the returned Store after the last local operation.
-func Open(root string) (*Store, error) {
+// OpenChecked checks the canonical root before creating any state or taking
+// locks. This also works for a destination that has not been created yet.
+func OpenChecked(root string, check func(string) error) (*Store, error) {
 	root, err := canonicalRoot(root)
 	if err != nil {
 		return nil, err
+	}
+	if check != nil {
+		if err := check(root); err != nil {
+			return nil, err
+		}
 	}
 	home, err := stateHome()
 	if err != nil {

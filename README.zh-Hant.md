@@ -40,7 +40,7 @@ https://github.com/MiyagiHazuki/research-archive-git/blob/main/nas_client/skills
 
 ## 本機體驗
 
-準備 Linux 或 WSL2、Go 1.23 以上、GCC、GNU Make、Python 3 和 OpenSSL。工作區請放在 ext4 等 Linux 檔案系統。首次建置需要下載 Go 依賴或已有本機快取。已下載專案的人，可以直接在含有 `Makefile` 的目錄執行最後一行。
+準備 Linux 或 WSL2、Go 1.23 以上、GCC、GNU Make、Python 3 和 OpenSSL。工作區請放在 ext4 等 Linux 檔案系統。首次建置可能下載 Go 依賴和 `go.mod` 指定的修補版工具鏈。離線建置前請先快取兩者。已下載專案的人，可以直接在含有 `Makefile` 的目錄執行最後一行。
 
 ```sh
 git clone https://github.com/MiyagiHazuki/research-archive-git.git
@@ -320,7 +320,7 @@ rag log "$REPO" --limit 5
 | 看到什麼 | 下一步 |
 | --- | --- |
 | `command not found` | 回到專案根目錄執行 `make build`，再執行 `export PATH="$PWD/bin:$PATH"`。 |
-| `invalid_token_file` | 檢查檔案由自己擁有、只有一行 Token、權限為 `0600`，且沒有符號連結或硬連結。 |
+| `invalid_token_file` | 檢查檔案由自己擁有、只有一行 Token、權限為 `0600` 或唯讀的 `0400`，且沒有符號連結或硬連結。 |
 | `insufficient_scope` | 請管理員簽發包含所需權限的新 Token。`repo:write` 沒有自動附帶 `repo:read`。 |
 | `transfers_disabled` | 請管理員確認資料卷和識別碼設定。能列倉庫時，傳檔功能仍可能尚未開啟。 |
 | `destination_exists` | `clone` 和 `export` 請換一個尚不存在的目的地。已綁定的副本要更新時用 `pull`。 |
@@ -341,6 +341,7 @@ rag log "$REPO" --limit 5
 | `make demo` | 用臨時服務練習兩次上傳、下載和取回舊版。 |
 | `make fmt-check` | 列出需要整理格式的 Go 檔案，不改檔。 |
 | `make vet` | 用 `go vet` 檢查可疑的程式寫法。 |
+| `make security` | 驗證兩個模組的依賴，並用 `govulncheck` 線上核對已知安全公告。 |
 | `make test` | 在本機跑兩個模組的測試，包含臨時服務的整合測試。 |
 | `make check` | 依次做格式檢查、`vet` 和測試。提交程式前用這條。 |
 | `make race` | 測試多個工作同時讀寫時會不會出錯。 |

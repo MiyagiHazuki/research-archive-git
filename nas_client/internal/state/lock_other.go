@@ -10,8 +10,8 @@ import (
 	"rag.local/nas/pkg/objectfmt"
 )
 
-// Open requires Linux descriptor-relative access, flock and SQLite via cgo.
-func Open(root string) (*Store, error) {
+// OpenChecked requires Linux descriptor-relative access, flock and SQLite via cgo.
+func OpenChecked(root string, check func(string) error) (*Store, error) {
 	return nil, fmt.Errorf("%w: local state requires Linux with cgo", ErrUnsafe)
 }
 

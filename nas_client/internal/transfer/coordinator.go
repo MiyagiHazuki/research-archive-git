@@ -75,34 +75,64 @@ type Result struct {
 // Open acquires the lock before reading any binding or operation. Supplying
 // no server is valid for a purely local status query.
 func Open(ctx context.Context, dir, origin string, server Metadata, protected []string) (*Coordinator, error) {
-	s, err := state.Open(dir)
+	s, err := state.OpenChecked(dir, func(root string) error {
+		return checkProtected(root, protected)
+	})
 	if err != nil {
 		return nil, err
 	}
 	c := &Coordinator{store: s, server: server, origin: origin, policy: policy{time.Now, pause}}
-	if err := c.load(ctx, protected); err != nil {
+	if err := c.load(ctx); err != nil {
 		s.Close()
 		return nil, err
 	}
 	return c, nil
 }
 
-func (c *Coordinator) load(ctx context.Context, protected []string) error {
-	for _, path := range protected {
+// Protect both the configured name and its target, including paths for
+// currently inactive remotes. Neither may be part of a workspace.
+func checkProtected(root string, paths []string) error {
+	inside := func(name string) bool {
+		return name == root || strings.HasPrefix(name, root+string(filepath.Separator))
+	}
+	for _, path := range paths {
 		if path == "" {
 			continue
 		}
 		name, err := filepath.Abs(path)
-		if err != nil {
+		if err != nil || inside(name) {
 			return worktree.ErrUnsafe
 		}
-		if resolved, err := filepath.EvalSymlinks(name); err == nil {
-			name = resolved
+		if !filepath.IsAbs(path) {
+			path = name
 		}
-		if name == c.store.Root || strings.HasPrefix(name, c.store.Root+string(filepath.Separator)) {
+		resolved, err := resolveProtected(path)
+		if err != nil || inside(resolved) {
 			return worktree.ErrUnsafe
 		}
 	}
+	return nil
+}
+
+// A missing token (or a future clone directory) can still have a symlinked
+// parent. Resolve the longest existing prefix and retain the missing suffix.
+func resolveProtected(path string) (string, error) {
+	var suffix string
+	for {
+		resolved, err := filepath.EvalSymlinks(path)
+		if err == nil {
+			return filepath.Join(resolved, suffix), nil
+		}
+		parent := filepath.Dir(path)
+		if !errors.Is(err, os.ErrNotExist) || parent == path {
+			return "", err
+		}
+		suffix = filepath.Join(filepath.Base(path), suffix)
+		path = parent
+	}
+}
+
+func (c *Coordinator) load(ctx context.Context) error {
 	err := c.store.Load(ctx, &c.record)
 	if errors.Is(err, state.ErrNotFound) {
 		return nil

@@ -10,9 +10,12 @@ Use Linux or WSL2 with Go 1.23+, GCC, CGO and GNU Make. The demo also needs Pyth
 make deps    # fetch the dependencies once
 make check   # gofmt, go vet and local tests for both modules
 make race    # run tests with Go's race detector
+make security # verify modules and check the Go vulnerability database
 ```
 
-After dependencies are cached, the check and test targets disable module downloads. The integration tests build their own binaries, use a temporary database, data volume, credentials and loopback listener, and remove them on exit. Never point a test at a live NAS or use real research data.
+The `go` directive remains 1.23.0. Keep toolchain selection on `auto` to download the suggested patched compiler when needed. `make security` runs a pinned `govulncheck` against the Go advisory database. To use an installed scanner, run `make security GOVULNCHECK=govulncheck`.
+
+After dependencies and the compiler are cached, the check and test targets disable module downloads. The integration tests build their own binaries, use a temporary database, data volume, credentials and loopback listener, and remove them on exit. Never point a test at a live NAS or use real research data.
 
 ## Choose the right boundary
 

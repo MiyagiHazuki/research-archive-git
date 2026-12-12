@@ -116,7 +116,7 @@ func TestTokenFormatAndProtection(t *testing.T) {
 		checkCredentialError(t, r, ErrToken)
 	}
 	writeFixture(t, r.TokenFile, valid+"\r\n")
-	for _, mode := range []os.FileMode{0o640, 0o604, 0o610, 0o602, 0o400} {
+	for _, mode := range []os.FileMode{0o640, 0o604, 0o610, 0o602, 0o500, 0o700, os.ModeSetuid | 0o600, 0o400} {
 		if err := os.Chmod(r.TokenFile, mode); err != nil {
 			t.Fatal(err)
 		}

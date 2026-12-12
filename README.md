@@ -40,7 +40,7 @@ Report the endpoint, quota and commands I can use next. Never print secrets.
 
 ## Try it locally
 
-Use **Linux or WSL2** with Go 1.23+, GCC, GNU Make, Python 3 and OpenSSL. Keep workspaces on a Linux filesystem such as ext4. The first build needs access to the Go modules or a populated module cache.
+Use **Linux or WSL2** with Go 1.23+, GCC, GNU Make, Python 3 and OpenSSL. Keep workspaces on a Linux filesystem such as ext4. The first build may download Go modules and the patched toolchain selected in each `go.mod`. For offline builds, cache both first.
 
 ```sh
 git clone https://github.com/MiyagiHazuki/research-archive-git.git
@@ -326,7 +326,7 @@ Add `--json`, for example `rag --json status ./data`. Look for `error.code` on f
 | Symptom | Next step |
 | --- | --- |
 | `command not found` | From the project root, run `make build` and then `export PATH="$PWD/bin:$PATH"`. |
-| `invalid_token_file` | Check that you own the one-line token file, its mode is `0600` and it has no links. |
+| `invalid_token_file` | Check that you own the one-line token file, its mode is `0600` or `0400` and it has no links. |
 | `insufficient_scope` | Request a token with the missing scope. Write permission does not include read permission. |
 | `transfers_disabled` | Ask the admin to check volume settings. Listing repositories works even without file transfers. |
 | `destination_exists` | Pick a new destination for clone or export. To update an existing linked copy, use `pull`. |
@@ -347,6 +347,7 @@ Run these in the project root, where `Makefile` lives. Run `make deps` before te
 | `make demo` | Run the disposable local two-version demo. |
 | `make fmt-check` | List Go files that need formatting, without editing them. |
 | `make vet` | Use `go vet` to flag suspicious code. |
+| `make security` | Verify both module caches and check known advisories online with `govulncheck`. |
 | `make test` | Run local package and integration tests for both modules. |
 | `make check` | Check formatting, vet and test before submitting changes. |
 | `make race` | Run the suite with the Go race detector. |

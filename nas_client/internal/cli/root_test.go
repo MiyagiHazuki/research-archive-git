@@ -103,7 +103,7 @@ func TestOfflineValidationConfirmationAndRemoteErrors(t *testing.T) {
 			}
 			w.Header().Set("Retry-After", "1")
 			w.WriteHeader(http.StatusServiceUnavailable)
-			fmt.Fprintf(w, `{"code":"maintenance","message":"retry \u001b %s","retryable":true,"details":{"unsafe":"hide me","limit":9007199254740993}}`, testToken)
+			fmt.Fprintf(w, `{"code":"maintenance","message":"retry \u001b %s","retryable":true,"details":{"reason":"%s","unsafe":"hide me","limit":9007199254740993}}`, testToken, testToken)
 		default:
 			t.Error("unexpected endpoint", r.URL.Path)
 			w.WriteHeader(http.StatusBadRequest)
@@ -134,12 +134,16 @@ func TestOfflineValidationConfirmationAndRemoteErrors(t *testing.T) {
 	if stderr != "" || !json.Valid([]byte(out)) || strings.Contains(out, "hide me") || strings.Contains(out, `\u001b`) {
 		t.Fatal("unsafe diagnostic")
 	}
-	for _, want := range []string{`"error":`, `"code":"maintenance"`, `"retryable":true`, `"retry_after":"1"`, "9007199254740993"} {
+	for _, want := range []string{`"error":`, `"code":"maintenance"`, `"retryable":true`, `"retry_after":"1"`, `"reason":"[redacted]"`, "9007199254740993"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %s: %s", want, out)
 		}
 	}
-	if calls.Load() != 2 {
+	_, stderr = invoke(t, 5, "--config", path, "quota")
+	if !strings.Contains(stderr, "[redacted]") {
+		t.Error("expected a redacted text diagnostic")
+	}
+	if calls.Load() != 3 {
 		t.Error("unexpected preflight or automatic retries")
 	}
 }

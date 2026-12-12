@@ -34,7 +34,20 @@ func TestMetadataCLI(t *testing.T) {
 	if msg, _ := denied["message"].(string); msg == "" {
 		t.Fatal("permission denial lacks a message")
 	}
-	f.useToken(t, "alice", "profile:language") // This token cannot query capabilities.
+	f.useToken(t, "alice", "repo:write")
+	check(t, f.rag(t, 3, "repo", "list"), object{"code": "insufficient_scope"})
+	check(t, f.rag(t, 3, "repo", "get", second["id"].(string)), object{"code": "insufficient_scope"})
+	f.useToken(t, "alice", "repo:read")
+	check(t, f.rag(t, 3, "repo", "delete", second["id"].(string), "--confirm"), object{"code": "insufficient_scope"})
+	check(t, f.rag(t, 0, "repo", "get", second["id"].(string)), second)
+
+	f.run(t, "ragctl", 0, "user", "create", "bob", "--quota", "1GiB")
+	f.useToken(t, "bob", repoScopes)
+	check(t, f.rag(t, 0, "repo", "list"), object{"repos": []any{}})
+	check(t, f.rag(t, 1, "repo", "get", second["id"].(string)), object{"code": "not_found"})
+
+	f.useToken(t, "alice", "profile:language")
+	check(t, f.rag(t, 3, "capabilities"), object{"code": "insufficient_scope"})
 	check(t, f.rag(t, 0, "language", "get"), object{"language": nil})
 	check(t, f.rag(t, 0, "language", "set", "zh-Hant"), object{"language": "zh-Hant"})
 	check(t, f.rag(t, 0, "language", "get"), object{"language": "zh-Hant"})

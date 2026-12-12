@@ -38,9 +38,9 @@ import (
 // DefaultAdminGroup is the group looked up when --admin-gid is not given.
 const DefaultAdminGroup = "rag-admin"
 
-// ErrUnsupportedPlatform is returned where the kernel cannot provide the
-// required socket features; ragd refuses to serve rather than weaken them.
-var ErrUnsupportedPlatform = errors.New("admin socket requires Linux with SO_PEERCRED and SO_PEERGROUPS")
+// ErrUnsupportedPlatform is returned outside Linux. SO_PEERCRED is required;
+// without SO_PEERGROUPS only the verified effective group can grant access.
+var ErrUnsupportedPlatform = errors.New("admin socket requires Linux with SO_PEERCRED")
 
 // Service is the admin business layer reached through the socket.
 // *admin.Service implements it; cmd/ragd injects it.

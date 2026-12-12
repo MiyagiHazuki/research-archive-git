@@ -30,6 +30,9 @@ type Store struct {
 	closeErr  error
 }
 
+// Open reserves a workspace without additional caller-specific path checks.
+func Open(root string) (*Store, error) { return OpenChecked(root, nil) }
+
 // Close releases the database before the lock. Finish all operations first.
 func (s *Store) Close() error {
 	s.closeOnce.Do(func() { s.closeErr = errors.Join(s.db.Close(), s.lock.Close()) })
