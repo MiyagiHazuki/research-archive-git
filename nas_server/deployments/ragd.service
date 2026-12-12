@@ -1,6 +1,6 @@
 # ragd：Research Archive Git 服務守護進程的 systemd 單元。
 #
-# 佈署位置與相關檔案（見 deployments/OPERATIONS.md）：
+# 部署位置與相關檔案（見 nas_server/README.md）：
 #   /usr/local/bin/ragd          守護進程本體（僅 root 可寫）
 #   /etc/ragd/ragd.toml          設定檔；本機預設只開管理 socket，不改檔即不對外服務
 #   /etc/ragd/certs/             啟用遠程 HTTPS 時的私有 TLS 憑證與私鑰

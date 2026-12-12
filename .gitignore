@@ -1,7 +1,19 @@
-# Default deny: track only the sources, build inputs and documents listed below.
+# Default deny: a checkout may also contain private datasets, tokens, TLS
+# keys, machine-specific notes and build output. Opt in source paths only.
 *
 !/.gitignore
+!/.gitattributes
+!/.editorconfig
+!/Makefile
+!/README.md
+!/README.zh-Hant.md
+!/CONTRIBUTING.md
+!/SECURITY.md
+
+# Server
 !/nas_server/
+!/nas_server/README.md
+!/nas_server/INTENT.md
 !/nas_server/go.mod
 !/nas_server/go.sum
 
@@ -22,10 +34,7 @@
 !/nas_server/migrations/[0-9][0-9][0-9]_*.sql
 !/nas_server/internal/i18n/catalog/*/*.json
 
-# Keep development files out even when placed within a source package.
-*_test.go
-.*.go
-_*.go
+# Keep local development trees out even within a source package.
 _*/
 test/
 tests/
@@ -34,18 +43,33 @@ docs/
 scratch/
 .*/
 
-# Server resource limits and self-contained memory regression tests.
+# GitHub community files, artwork and the local walkthrough.
+!/.github/
+!/.github/ISSUE_TEMPLATE/
+!/.github/ISSUE_TEMPLATE/bug_report.yml
+!/.github/ISSUE_TEMPLATE/feature_request.yml
+!/.github/pull_request_template.md
+!/docs/
+!/docs/assets/
+!/docs/assets/archive.svg
+!/scripts/
+!/scripts/demo.py
+
+# Server protocol contracts and distribution templates.
+!/nas_server/api/
+!/nas_server/api/admin.yaml
+!/nas_server/api/remote.yaml
+!/nas_server/api/object-format-v1.md
+!/nas_server/api/push-manifest-v1.md
 !/nas_server/deployments/
 !/nas_server/deployments/ragd.service
-!/nas_server/cmd/ragd/memory_test.go
-!/nas_server/cmd/ragd/restore_controls_linux_test.go
-!/nas_server/internal/httpapi/memory_test.go
-!/nas_server/internal/storage/sqlite_memory_linux_test.go
-!/nas_server/internal/storage/verification_memory_linux_test.go
+!/nas_server/deployments/ragd.example.toml
 
 # Client: only source, embedded catalogs, build inputs and reviewed docs.
 !/nas_client/
 !/nas_client/README.md
+!/nas_client/INTENT.md
+!/nas_client/rag.example.toml
 !/nas_client/go.mod
 !/nas_client/go.sum
 !/nas_client/docs/
@@ -74,7 +98,15 @@ scratch/
 # Client tests are versioned; fixtures, output, local state and credentials are not.
 !/nas_client/tests/
 !/nas_client/tests/*_test.go
-/nas_client/**/.*.go
-/nas_client/**/_*.go
-/nas_client/**/*.tmp.go
+
+# Also apply within allowlisted trees, including tests.
+.*.go
+_*.go
+*.tmp.go
+*.bak.go
+*.local.go
+*.swp
+*~
+**/__pycache__/
+/nas_server/**/.*/
 /nas_client/**/.*/

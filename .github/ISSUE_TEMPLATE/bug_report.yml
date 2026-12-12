@@ -1,0 +1,42 @@
+---
+name: Bug report
+description: Describe a reproducible problem with the CLI or server.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Use synthetic data. Remove tokens, keys and private paths.
+        Report sensitive findings privately as described in SECURITY.md.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - rag (client)
+        - ragd (server)
+        - ragctl (administration)
+        - Build or documentation
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Commit ID, Linux or WSL2, Go version and filesystem.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce locally
+      description: Include the command sequence and a small, synthetic example.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior
+      description: Include the exit status and error code if available.
+    validations:
+      required: true

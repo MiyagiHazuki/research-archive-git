@@ -1,0 +1,2165 @@
+---
+openapi: 3.1.0
+info:
+  title: ragd remote API
+  version: '1'
+  description: >-
+    JSON API for remote clients of the Research Archive Git server. It is
+    served over HTTPS only under /api/v1 and every request carries a bearer
+    token. The caller is always the token's owner; no request can name another
+    owner, and a repository of another owner answers 404 exactly like a
+    missing one. Every error is a JSON object at the root with code, message,
+    retryable and details. Every response, including errors, carries
+    Cache-Control: no-store. The object format named by object_format_version
+    is specified in [object-format-v1.md](./object-format-v1.md), which also
+    defines the chunk profile that GET /api/v1/capabilities publishes. The
+    Push protocol is specified in [push-manifest-v1.md](./push-manifest-v1.md).
+    Transfer endpoints (Push, Pull, History, Prune and Restore) exist only
+    while transfers_enabled is true (when a data volume is bound) and answer
+    404 otherwise. Each request negotiates human-readable text using
+    Accept-Language. Codes, structured details and object bytes retain their
+    original values. A verified account's stored language is preferred when
+    no header language matches. Before authentication the fallback is English.
+    Negotiated JSON responses include Accept-Language in Vary and report the
+    selected language with Content-Language.
+servers:
+  - url: 'https://{host}'
+    description: The NAS server. Plain HTTP is not served.
+    variables:
+      host: {default: 'nas.example'}
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/capabilities:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: getCapabilities
+      summary: Protocol, object format and transfer limits of this server.
+      description: >-
+        Accepted with either repo:read or repo:write. transfers_enabled is
+        true once the transfer service is wired in with a data volume; while
+        it is false no Push, Pull, History, Prune or Restore path exists and
+        clients must not attempt transfers. The transfer limits
+        are constants of the protocol and are published whether or not
+        transfers are enabled. Clients use the advertised profile in
+        [object-format-v1.md](./object-format-v1.md) to choose block boundaries.
+        The server verifies object identities, lengths and references.
+      responses:
+        '200': {$ref: '#/components/responses/Capabilities'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '405': {$ref: '#/components/responses/MethodNotAllowed'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: '#/components/responses/Internal'}
+  /api/v1/me/language:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    description: >-
+      Requires profile:language. Only the token owner's preference can be
+      accessed. No query parameters or account selectors are accepted.
+    get:
+      operationId: getAccountLanguage
+      summary: Read the stored preference regardless of the request language.
+      responses:
+        '200': {$ref: '#/components/responses/AccountLanguage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '405': {$ref: '#/components/responses/MethodNotAllowed'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    put:
+      operationId: setAccountLanguage
+      summary: Save a language preference, or clear it with null.
+      description: >-
+        Repeated writes of the same value are idempotent. Supported regional
+        aliases such as en-GB, zh-CN and zh-TW are stored as canonical tags.
+        A missing or repeated member, an unknown key, a wrong type or an
+        unsupported tag returns 400 without changing the preference.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [language]
+              additionalProperties: false
+              properties:
+                language: {type: [string, 'null'], maxLength: 255}
+            examples:
+              choose: {value: {language: zh-Hant}}
+              clear: {value: {language: null}}
+      responses:
+        '200': {$ref: '#/components/responses/AccountLanguage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '405': {$ref: '#/components/responses/MethodNotAllowed'}
+        '413': {$ref: '#/components/responses/PayloadTooLarge'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/me/quota:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: getQuota
+      summary: Quota ledger of the authenticated user.
+      description: >-
+        Accepted with either repo:read or repo:write. Only the caller's own
+        figures are returned.
+      responses:
+        '200': {$ref: '#/components/responses/Quota'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '405': {$ref: '#/components/responses/MethodNotAllowed'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: '#/components/responses/Internal'}
+  /api/v1/repos:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: listRepos
+      summary: >-
+        Repositories owned by the authenticated user, in identifier order.
+      description: >-
+        Requires repo:read. Pages are exclusive: pass next_cursor to continue
+        after that identifier. An empty account yields an empty array.
+      parameters:
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/cursor'
+      responses:
+        '200': {$ref: '#/components/responses/RepoList'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '405': {$ref: '#/components/responses/MethodNotAllowed'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: '#/components/responses/Internal'}
+    post:
+      operationId: createRepo
+      summary: Create an empty repository owned by the authenticated user.
+      description: >-
+        Requires repo:write. The body must be exactly one JSON object with a
+        single name member; any other member, a repeated name, a non-string
+        value, trailing data or a body over 4096 bytes is rejected. Names are
+        unique per owner and case-sensitive.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateRepo'}
+      responses:
+        '201': {$ref: '#/components/responses/RepoCreated'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/PayloadTooLarge'}
+        '405': {$ref: '#/components/responses/MethodNotAllowed'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: '#/components/responses/Internal'}
+  /api/v1/repos/{id}:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/id'
+    get:
+      operationId: getRepo
+      summary: Metadata of one repository of the authenticated user.
+      description: >-
+        Requires repo:read. An identifier that is malformed, unknown or
+        belongs to another owner all answer the same 404.
+      responses:
+        '200': {$ref: '#/components/responses/Repo'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {$ref: '#/components/responses/MethodNotAllowed'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: '#/components/responses/Internal'}
+    delete:
+      operationId: deleteRepo
+      summary: Stop transfers and delete this repository.
+      description: >-
+        Requires repo:write. The daemon fences the repository, drains its
+        transfers and releases its snapshot references. Commit audit records
+        remain. Physical blocks are subject to garbage collection.
+      responses:
+        '200':
+          description: Impact on resources in the deleted repository.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - action
+                  - user
+                  - repo
+                  - repositories
+                  - snapshots
+                  - active_sessions
+                  - leases
+                  - dry_run
+                properties:
+                  action: {const: repo.delete}
+                  user: {type: string}
+                  repo: {type: string}
+                  repositories: {type: integer}
+                  snapshots: {type: integer}
+                  active_sessions: {type: integer}
+                  leases: {type: integer}
+                  dry_run: {const: false}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: '#/components/responses/Internal'}
+  /api/v1/repos/{id}/head:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/id'
+    get:
+      operationId: getRepoHead
+      summary: >-
+        Current HEAD commit of one repository of the authenticated user.
+      description: >-
+        Requires repo:read. head is null until the first commit lands.
+      responses:
+        '200': {$ref: '#/components/responses/Head'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {$ref: '#/components/responses/MethodNotAllowed'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: '#/components/responses/Internal'}
+  /api/v1/repos/{id}/pushes:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/id'
+    post:
+      operationId: createPush
+      summary: Open a Push session for a snapshot of one repository.
+      description: >-
+        Requires repo:write. The body must be exactly one JSON object with
+        base_head, target and idempotency_key, each once: base_head is null
+        for an empty repository or the current Commit ID; target is the typed
+        ID of the Commit object of the snapshot; idempotency_key is 1 to 128
+        ASCII letters, digits, "_", "-" or "." and belongs to the owner,
+        repository and operation. The session starts in state CREATED and
+        Location carries its URL. The same request under the same key
+        answers 201 with the original session again; a different request
+        under the key is 409 code conflict. An identifier that is
+        malformed, unknown or belongs to another owner answers the same 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreatePush'}
+      responses:
+        '201': {$ref: '#/components/responses/PushCreated'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {$ref: '#/components/responses/MethodNotAllowed'}
+        '409': {$ref: '#/components/responses/PushConflict'}
+        '413': {$ref: '#/components/responses/PayloadTooLarge'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: '#/components/responses/Internal'}
+  /api/v1/pushes/{sid}:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/sid'
+    get:
+      operationId: getPush
+      summary: State of one Push session of the authenticated user.
+      description: >-
+        Requires repo:write. Reports the state, the lease expiry and, once
+        COMMITTED, the Commit ID in result; failure names the reason a
+        session ended when there is one. Poll this after a 202 from finalize
+        until state is COMMITTED or terminal. A session that is malformed,
+        unknown, of another owner or not a Push answers the same 404.
+      responses:
+        '200': {$ref: '#/components/responses/PushSession'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {$ref: '#/components/responses/MethodNotAllowed'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: '#/components/responses/Internal'}
+    delete:
+      operationId: abortPush
+      summary: Terminate the session and release its reservation and leases.
+      description: >-
+        Requires repo:write. In-flight object writes are interrupted
+        first, then the reservation and the leases of referenced objects are
+        released and the session ends in ABORTED; the terminal session is
+        returned. A session that already ended in another terminal state is
+        409 code conflict.
+      responses:
+        '200': {$ref: '#/components/responses/PushSession'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {$ref: '#/components/responses/MethodNotAllowed'}
+        '409': {$ref: '#/components/responses/PushConflict'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: '#/components/responses/Internal'}
+  /api/v1/pushes/{sid}/renew:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/sid'
+    post:
+      operationId: renewPush
+      summary: Extend the lease of an active session.
+      description: >-
+        Requires repo:write and no body. The lease lasts lease_seconds from
+        the renewal. A session in a terminal state cannot be revived and is
+        409 code conflict. The session is returned with its new expires_ns.
+      responses:
+        '200': {$ref: '#/components/responses/PushSession'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {$ref: '#/components/responses/MethodNotAllowed'}
+        '409': {$ref: '#/components/responses/PushConflict'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: '#/components/responses/Internal'}
+  /api/v1/pushes/{sid}/manifest/{part}:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/sid'
+      - $ref: '#/components/parameters/part'
+    put:
+      operationId: stageManifestPart
+      summary: Upload one manifest part before reserve.
+      description: >-
+        Requires repo:write. The body is a UTF-8 JSON array of at most
+        max_manifest_descriptors descriptors and max_manifest_part_bytes, read
+        once and stored. Parts may arrive in any order. Sending the same
+        bytes for the same part again is accepted; different bytes are 409
+        code conflict and the session must be aborted to change them. After
+        reserve, a live session still accepts identical retries but refuses
+        new parts. A part number that is not a canonical decimal below
+        max_manifest_parts is 400.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ManifestPart'}
+      responses:
+        '200': {$ref: '#/components/responses/ManifestPartAccepted'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {$ref: '#/components/responses/MethodNotAllowed'}
+        '409': {$ref: '#/components/responses/PushConflict'}
+        '413': {$ref: '#/components/responses/PayloadTooLarge'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: '#/components/responses/Internal'}
+  /api/v1/pushes/{sid}/reserve:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/sid'
+    post:
+      operationId: reservePush
+      summary: Seal the manifest, lease the snapshot and reserve capacity.
+      description: >-
+        Requires repo:write. parts is the number of manifest parts and
+        manifest_hash the hex SHA-256 over ASCII rag-push-manifest-v1, a
+        zero byte and each part's raw SHA-256 digest from part 0 to parts-1,
+        as specified in push-manifest-v1.md. The server verifies every part,
+        descriptor and reference, leases the referenced objects and reserves
+        logical quota and physical space in one transaction; the session
+        moves to RESERVED and GET missing then pages the Block IDs still to
+        upload. A missing or repeated part, a hash mismatch or an invalid
+        snapshot is 400 or 409 code incomplete and leaves the session as it
+        is. A quota or space shortfall is 507 code quota_exceeded or
+        insufficient_storage with the shortfall in details and retryable
+        false; the session is left for the client to abort. The session is
+        returned.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Reserve'}
+      responses:
+        '200': {$ref: '#/components/responses/PushSession'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {$ref: '#/components/responses/MethodNotAllowed'}
+        '409': {$ref: '#/components/responses/PushConflict'}
+        '413': {$ref: '#/components/responses/PayloadTooLarge'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '507': {$ref: '#/components/responses/InsufficientStorage'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: '#/components/responses/Internal'}
+  /api/v1/pushes/{sid}/missing:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/sid'
+      - $ref: '#/components/parameters/limit'
+      - $ref: '#/components/parameters/objectCursor'
+    get:
+      operationId: listMissingObjects
+      summary: Page the Block IDs the session still needs.
+      description: >-
+        Requires repo:write. IDs are in ascending order; pass next_cursor
+        to continue after it. Every Block of the snapshot that is not yet
+        durable for the caller is listed until it is uploaded, so the list
+        shrinks as the client progresses; the last page carries next_cursor
+        null and an empty page is missing []. Before reserve the manifest is
+        not sealed and the answer is 409.
+      responses:
+        '200': {$ref: '#/components/responses/MissingPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {$ref: '#/components/responses/MethodNotAllowed'}
+        '409': {$ref: '#/components/responses/PushConflict'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: '#/components/responses/Internal'}
+  /api/v1/pushes/{sid}/objects/{id}:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/sid'
+      - $ref: '#/components/parameters/objectId'
+    put:
+      operationId: uploadObject
+      summary: Upload one whole Block.
+      description: >-
+        Requires repo:write. The body is the raw Block, exactly the size
+        the manifest announced and at most max_block_bytes; the server
+        verifies the length and the typed SHA-256 ID before publishing it.
+        Uploading an object that is already durable, or again after a lost
+        reply, succeeds without changing anything. While another request is
+        writing the same new object the answer is 409 code busy with
+        retryable true; retrying after that writer finished succeeds. A body
+        that is not the announced Block is refused and nothing is published.
+        A stalled upload is interrupted when the session is aborted or
+        expires or the request ends, and then answers 408 or 409. An ID that
+        is not 64 lowercase hex digits is 400.
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+              maxLength: 4194304
+              description: Raw Block bytes.
+      responses:
+        '200': {$ref: '#/components/responses/ObjectAccepted'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {$ref: '#/components/responses/MethodNotAllowed'}
+        '408': {$ref: '#/components/responses/RequestTimeout'}
+        '409': {$ref: '#/components/responses/PushConflict'}
+        '413': {$ref: '#/components/responses/PayloadTooLarge'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: '#/components/responses/Internal'}
+  /api/v1/pushes/{sid}/finalize:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/sid'
+    post:
+      operationId: finalizePush
+      summary: Commit the snapshot and advance HEAD.
+      description: >-
+        Requires repo:write and no body. The server re-checks the token
+        before committing, confirms that every dependency is durable and
+        updates HEAD, the Commit record, the ledger and the session in one
+        transaction. The answer is 200 with the session in COMMITTED and
+        result holding the Commit ID; when the durability checks take
+        longer it is 202 with the session in VERIFYING and the client polls
+        the session. Repeating finalize on a committed session returns the
+        original Commit ID and never creates a second commit. A stale
+        base_head is 409 code head_conflict with the current head in
+        details and retryable false; the session ends FAILED and HEAD is
+        unchanged. Missing objects are 409 code incomplete and never
+        produce a new HEAD. When the token or account lost the right to
+        push meanwhile the answer is 403 code permission_denied.
+      responses:
+        '200': {$ref: '#/components/responses/PushSession'}
+        '202': {$ref: '#/components/responses/PushAccepted'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/PushForbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {$ref: '#/components/responses/MethodNotAllowed'}
+        '409': {$ref: '#/components/responses/PushConflict'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: '#/components/responses/Internal'}
+  /api/v1/repos/{id}/pulls:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/id'
+    post:
+      operationId: createPull
+      summary: Open a Pull session pinning a retained snapshot of a repository.
+      description: >-
+        Requires repo:read. Enabled only while transfers_enabled is true.
+        The body is optional and at most max_request_body_bytes: no body
+        (empty), {}, {"commit": null} or {"commit": "<id>"}. When omitted or
+        null, the server resolves the repository's current HEAD inside the
+        same transaction that pins the snapshot's objects. Returns 201 with
+        Location carrying /api/v1/pulls/{sid} and the Pull session
+        (operation "pull") with its state and lease expiry. A pruned
+        snapshot (retained false), an unknown commit, an empty HEAD or a
+        malformed, unknown or foreign repository answers 404.
+      requestBody:
+        required: false
+        description: >-
+          Optional JSON object selecting the Commit ID to pin; omit the body,
+          pass {} or pass {"commit": null} to pin the current HEAD in the
+          same transaction.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreatePull'}
+      responses:
+        '201': {$ref: '#/components/responses/PullCreated'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {$ref: '#/components/responses/MethodNotAllowed'}
+        '409': {$ref: '#/components/responses/PullConflict'}
+        '413': {$ref: '#/components/responses/PayloadTooLarge'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: '#/components/responses/Internal'}
+  /api/v1/pulls/{sid}:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/sid'
+    get:
+      operationId: getPull
+      summary: State and lease expiry of one Pull session.
+      description: >-
+        Requires repo:read. Enabled only while transfers_enabled is true.
+        A session that is malformed, unknown, owned by another user or not a
+        Pull session answers the same 404.
+      responses:
+        '200': {$ref: '#/components/responses/PullSession'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {$ref: '#/components/responses/MethodNotAllowed'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: '#/components/responses/Internal'}
+    delete:
+      operationId: abortPull
+      summary: Close the Pull session and release its pinned snapshot leases.
+      description: >-
+        Requires repo:read. Enabled only while transfers_enabled is true.
+        Interrupts in-flight object downloads, releases the session's pins
+        and returns the terminal Pull session (200). A session already ended
+        in a conflicting terminal state is 409 code conflict. A session that
+        is malformed, unknown, of another owner or not a Pull answers 404.
+      responses:
+        '200': {$ref: '#/components/responses/PullSession'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {$ref: '#/components/responses/MethodNotAllowed'}
+        '409': {$ref: '#/components/responses/PullConflict'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: '#/components/responses/Internal'}
+  /api/v1/pulls/{sid}/renew:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/sid'
+    post:
+      operationId: renewPull
+      summary: Extend the lease of an active Pull session.
+      description: >-
+        Requires repo:read and no body. Enabled only while transfers_enabled
+        is true. Moves expires_ns ahead by lease_seconds and returns the
+        updated Pull session (200). A terminal or expired session cannot be
+        revived and answers 409 code conflict. A session that is malformed,
+        unknown, of another owner or not a Pull answers 404.
+      responses:
+        '200': {$ref: '#/components/responses/PullSession'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {$ref: '#/components/responses/MethodNotAllowed'}
+        '409': {$ref: '#/components/responses/PullConflict'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: '#/components/responses/Internal'}
+  /api/v1/pulls/{sid}/manifest:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/sid'
+      - $ref: '#/components/parameters/limit'
+      - $ref: '#/components/parameters/objectCursor'
+    get:
+      operationId: listPullManifest
+      summary: Page the descriptors of the Pull session's pinned snapshot.
+      description: >-
+        Requires repo:read. Enabled only while transfers_enabled is true.
+        Returns {objects, next_cursor} in ascending object ID order. cursor
+        is an exclusive object ID: pass next_cursor to continue strictly
+        after it. limit is 1 to 256 (default 100), and the server may return
+        fewer than limit descriptors to bound total embedded metadata
+        payload bytes in one page; continue paging while next_cursor is not
+        null. Structured objects (File, Tree, Commit) carry base64 payload;
+        Blocks omit payload and are fetched via GET objects/{id}. An expired
+        or closed session answers 409; a malformed, unknown, foreign or
+        non-Pull session answers 404.
+      responses:
+        '200': {$ref: '#/components/responses/ManifestPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {$ref: '#/components/responses/MethodNotAllowed'}
+        '409': {$ref: '#/components/responses/PullConflict'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: '#/components/responses/Internal'}
+  /api/v1/pulls/{sid}/objects/{id}:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/sid'
+      - $ref: '#/components/parameters/objectId'
+      - $ref: '#/components/parameters/range'
+    get:
+      operationId: downloadObject
+      summary: Download raw bytes of one object pinned by a Pull session.
+      description: >-
+        Requires repo:read. Enabled only while transfers_enabled is true.
+        Without Range, returns 200 with the entire raw object. With a single
+        HTTP byte Range (bytes=start-end, open-ended bytes=start- or suffix
+        bytes=-suffix), returns 206 Partial Content with Content-Range
+        bytes first-last/length. Malformed, multi-range or unsatisfiable
+        Range headers are rejected with 416 code invalid_range and
+        Content-Range bytes */length. Both 200 and 206 carry ETag set to the
+        quoted typed object digest ("<64 lowercase hex>") and Accept-Ranges:
+        bytes. Existing Pull pins remain readable even if the commit is
+        later pruned. A malformed, unknown, foreign or non-Pull session, or
+        a malformed or unpinned object ID, answers 404; an expired or closed
+        session answers 409.
+      responses:
+        '200': {$ref: '#/components/responses/ObjectContent'}
+        '206': {$ref: '#/components/responses/ObjectPartialContent'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {$ref: '#/components/responses/MethodNotAllowed'}
+        '408': {$ref: '#/components/responses/RequestTimeout'}
+        '409': {$ref: '#/components/responses/PullConflict'}
+        '416': {$ref: '#/components/responses/RangeNotSatisfiable'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: '#/components/responses/Internal'}
+  /api/v1/repos/{id}/commits:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/id'
+      - $ref: '#/components/parameters/limit'
+      - $ref: '#/components/parameters/commitCursor'
+    get:
+      operationId: listCommits
+      summary: Page commit history of one repository, newest-first by ancestry.
+      description: >-
+        Requires repo:read. Enabled only while transfers_enabled is true.
+        Walks commit ancestry newest-first from HEAD (or starting at cursor
+        inclusively when provided). Unlike exclusive list cursors, cursor
+        points to the NEXT commit inclusive to return first on this page,
+        and next_cursor names the next older Commit ID (or null at the root
+        commit). limit is 1 to 256 (default 100). Permanent CommitRecord
+        entries remain listed with retained false after their snapshots are
+        pruned. A malformed, unknown or foreign repository, or an unknown
+        cursor commit in the repository, answers 404.
+      responses:
+        '200': {$ref: '#/components/responses/CommitPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {$ref: '#/components/responses/MethodNotAllowed'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: '#/components/responses/Internal'}
+  /api/v1/repos/{id}/commits/{commit}:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/id'
+      - $ref: '#/components/parameters/commit'
+    delete:
+      operationId: pruneCommit
+      summary: Prune one non-HEAD commit snapshot while keeping CommitRecord.
+      description: >-
+        Requires repo:write; authorization is re-checked before committing
+        the prune. Enabled only while transfers_enabled is true. Rejects
+        pruning the repository's current HEAD with 409 code conflict. Keeps
+        the permanent CommitRecord and returns it (200) with retained false.
+        Pruned commits cannot start a new Pull or Restore, while existing
+        Pull sessions that already pinned the snapshot remain readable until
+        closed or expired. Pruning makes no background garbage collection
+        guarantee. A malformed, unknown or foreign repository, or a
+        malformed or unknown commit ID, answers 404.
+      responses:
+        '200': {$ref: '#/components/responses/CommitRecord'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/PushForbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {$ref: '#/components/responses/MethodNotAllowed'}
+        '409': {$ref: '#/components/responses/PullConflict'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: '#/components/responses/Internal'}
+  /api/v1/repos/{id}/restore:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/id'
+    post:
+      operationId: restoreCommit
+      summary: Restore a retained historical snapshot as a new HEAD commit.
+      description: >-
+        Requires repo:write; authorization is re-checked before committing.
+        Enabled only while transfers_enabled is true. The body must be
+        exactly one JSON object (at most max_request_body_bytes) with
+        base_head (nullable Commit ID), commit (retained historical Commit
+        ID) and idempotency_key. Creates a new Commit whose parent is
+        base_head and advances HEAD atomically, returning 200 with the
+        committed restore Session (operation "restore"); replaying the
+        identical request under the same idempotency_key returns the
+        original committed Session (200). Reusing the key with a different
+        base_head or commit answers 409 code conflict. A stale base_head
+        answers 409 code head_conflict with the latest HEAD in details.head
+        and retryable false. A pruned (unretained) commit cannot be restored
+        (409). Checks new commit reference/object quota and storage costs
+        even when newly added Block bytes are 0; shortfalls answer 507 code
+        quota_exceeded or insufficient_storage with retryable false. A
+        malformed, unknown or foreign repository, or an unknown commit,
+        answers 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RestoreRequest'}
+      responses:
+        '200': {$ref: '#/components/responses/RestoreSession'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/PushForbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {$ref: '#/components/responses/MethodNotAllowed'}
+        '409': {$ref: '#/components/responses/RestoreConflict'}
+        '413': {$ref: '#/components/responses/PayloadTooLarge'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '507': {$ref: '#/components/responses/InsufficientStorage'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: '#/components/responses/Internal'}
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: >-
+        A scoped access token issued by ragctl token issue. The token is sent
+        as-is after "Bearer "; it is never echoed in responses or logs.
+  parameters:
+    AcceptLanguage:
+      in: header
+      name: Accept-Language
+      required: false
+      description: >-
+        Ordered language preferences with optional q weights; accepts supported
+        BCP 47 aliases and '*'. An explicit script wins (zh-cmn-Hans-TW selects
+        zh-Hans). A malformed weight, such as 'q =1', skips only that item.
+      schema: {type: string}
+      example: 'en-GB, zh-Hant;q=0.8'
+    id:
+      in: path
+      name: id
+      required: true
+      schema: {$ref: '#/components/schemas/RepoId'}
+    limit:
+      in: query
+      name: limit
+      required: false
+      description: >-
+        Page size; omitted means 100. Outside 1 to 256 is rejected.
+      schema: {type: integer, minimum: 1, maximum: 256, default: 100}
+    cursor:
+      in: query
+      name: cursor
+      required: false
+      description: >-
+        Exclusive cursor: the next page starts after this repository
+        identifier. It is the next_cursor value of the previous page.
+      schema: {$ref: '#/components/schemas/RepoId'}
+    sid:
+      in: path
+      name: sid
+      required: true
+      schema: {$ref: '#/components/schemas/SessionId'}
+    part:
+      in: path
+      name: part
+      required: true
+      description: >-
+        Canonical nonnegative decimal: no sign and no leading zero, from 0
+        to max_manifest_parts - 1.
+      schema: {type: string, pattern: '^(0|[1-9][0-9]{0,3})$'}
+    objectId:
+      in: path
+      name: id
+      required: true
+      schema: {$ref: '#/components/schemas/ObjectId'}
+    objectCursor:
+      in: query
+      name: cursor
+      required: false
+      description: >-
+        Exclusive cursor: the next page starts strictly after this object ID.
+        It is the next_cursor value of the previous page.
+      schema: {$ref: '#/components/schemas/ObjectId'}
+    commitCursor:
+      in: query
+      name: cursor
+      required: false
+      description: >-
+        Inclusive cursor: the next page starts at this Commit ID and walks
+        older ancestors from there. It is the next_cursor value of the
+        previous page.
+      schema: {$ref: '#/components/schemas/ObjectId'}
+    commit:
+      in: path
+      name: commit
+      required: true
+      description: Typed Commit ID to prune.
+      schema: {$ref: '#/components/schemas/ObjectId'}
+    range:
+      in: header
+      name: Range
+      required: false
+      description: >-
+        Optional single HTTP byte range: bytes=start-end, open-ended
+        bytes=start-, or suffix bytes=-suffix. Multiple, malformed or
+        unsatisfiable ranges answer 416 with Content-Range bytes */length.
+      schema: {type: string}
+  schemas:
+    RepoId:
+      type: string
+      pattern: '^[0-9a-f]{32}$'
+      description: >-
+        Opaque repository identifier: 32 lowercase hexadecimal digits.
+    ObjectId:
+      type: string
+      pattern: '^[0-9a-f]{64}$'
+      description: >-
+        Typed object identifier of object format 1: 64 lowercase
+        hexadecimal digits. Uppercase digits are malformed, not another ID.
+    SessionId:
+      type: string
+      pattern: '^[0-9a-f]{32}$'
+      description: Opaque session ID, 32 lowercase hexadecimal digits.
+    Error:
+      type: object
+      required: [code, message, retryable, details]
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          description: >-
+            Stable machine-readable code, listed under each response below.
+        message:
+          type: string
+          description: >-
+            Human-readable summary; never repeats request content.
+        retryable:
+          type: boolean
+          description: >-
+            True only when repeating the identical request may succeed.
+            False for every 4xx except 408 and 409 busy, false for 507 which
+            refuses capacity until the client acts, true for 500.
+        details:
+          description: >-
+            Machine-readable specifics of this failure, or null when none.
+          type: [object, 'null']
+          additionalProperties: true
+    Capabilities:
+      type: object
+      required:
+        - protocol_version
+        - object_format_version
+        - transfers_enabled
+        - max_request_body_bytes
+        - max_manifest_part_bytes
+        - max_manifest_descriptors
+        - max_manifest_parts
+        - max_block_bytes
+        - max_snapshot_objects
+        - max_staged_bytes
+        - max_sessions
+        - lease_seconds
+        - max_metadata_object_bytes
+        - default_list_limit
+        - max_list_limit
+        - chunking
+      additionalProperties: false
+      properties:
+        protocol_version: {type: integer, const: 1}
+        object_format_version:
+          type: integer
+          const: 1
+          description: >-
+            Identifies the object format specified in
+            [object-format-v1.md](./object-format-v1.md).
+        transfers_enabled:
+          type: boolean
+          description: >-
+            True when transfer paths (Push, Pull, History, Prune and Restore)
+            exist with a bound data volume; false means those paths answer
+            404 not_found.
+        max_request_body_bytes:
+          type: integer
+          const: 4096
+          description: >-
+            Largest JSON request body accepted by metadata endpoints and by
+            Push create/reserve, Pull create and Restore.
+        max_manifest_part_bytes:
+          type: integer
+          const: 8388608
+          description: Largest body of one PUT manifest part, in bytes.
+        max_manifest_descriptors:
+          type: integer
+          const: 8192
+          description: Most descriptors one manifest part may carry.
+        max_manifest_parts:
+          type: integer
+          const: 4096
+          description: >-
+            Most parts one manifest may have; part numbers run 0 to 4095.
+        max_block_bytes:
+          type: integer
+          const: 4194304
+          description: Largest Block accepted by PUT objects/{id}, in bytes.
+        max_snapshot_objects:
+          type: integer
+          const: 1048576
+          description: >-
+            Maximum snapshot units: one per distinct object plus one per
+            Tree entry.
+        max_staged_bytes:
+          type: integer
+          const: 268435456
+          description: >-
+            Decoded metadata bytes per account across live sessions.
+        max_sessions:
+          type: integer
+          const: 16
+          description: Transfer sessions one account may have open at once.
+        lease_seconds:
+          type: integer
+          const: 1800
+          description: >-
+            Session lease; expires_ns moves this far ahead on POST renew.
+        max_metadata_object_bytes:
+          type: integer
+          const: 4194304
+          description: >-
+            Largest structured object payload (File, Tree, Commit) that
+            the format accepts, in bytes.
+        default_list_limit:
+          type: integer
+          const: 100
+          description: Page size when limit is omitted.
+        max_list_limit:
+          type: integer
+          const: 256
+          description: Largest accepted page size.
+        chunking: {$ref: '#/components/schemas/Chunking'}
+    Chunking:
+      type: object
+      description: >-
+        The chunk profile clients must use when they scan files, as
+        specified in object-format-v1.md. Clients compute boundaries before
+        sending manifests or uploading missing Blocks.
+      required:
+        - profile
+        - whole_file_bytes
+        - min_bytes
+        - target_bytes
+        - max_bytes
+      additionalProperties: false
+      properties:
+        profile:
+          type: string
+          const: 'fastcdc-rag-v1'
+          description: Name of the published profile.
+        whole_file_bytes:
+          type: integer
+          const: 262144
+          description: >-
+            Files of at most this many bytes are one whole-file Block; a
+            zero-length file has no Block.
+        min_bytes:
+          type: integer
+          const: 262144
+          description: Minimum FastCDC chunk size in bytes.
+        target_bytes:
+          type: integer
+          const: 1048576
+          description: FastCDC target chunk size in bytes.
+        max_bytes:
+          type: integer
+          const: 4194304
+          description: Maximum FastCDC chunk size in bytes.
+    Quota:
+      type: object
+      required:
+        - limit_bytes
+        - used_bytes
+        - reserved_bytes
+        - available_bytes
+        - max_objects
+        - used_objects
+        - reserved_objects
+      additionalProperties: false
+      properties:
+        limit_bytes:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Logical byte quota of the account.
+        used_bytes:
+          type: integer
+          format: int64
+          description: Bytes referenced by the user's retained snapshots.
+        reserved_bytes:
+          type: integer
+          format: int64
+          description: Bytes reserved by active pushes.
+        available_bytes:
+          type: integer
+          format: int64
+          description: limit_bytes minus used_bytes and reserved_bytes.
+        max_objects:
+          type: [integer, 'null']
+          format: int64
+          minimum: 1
+          description: Object count limit of the account, or null.
+        used_objects:
+          type: integer
+          format: int64
+          description: Objects currently referenced.
+        reserved_objects:
+          type: integer
+          format: int64
+          description: Objects reserved by active pushes.
+    Repo:
+      type: object
+      required: [id, name, owner, head]
+      additionalProperties: false
+      properties:
+        id: {$ref: '#/components/schemas/RepoId'}
+        name:
+          type: string
+          description: Repository name, unique per owner and case-sensitive.
+        owner:
+          type: string
+          pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$'
+          description: Account that owns the repository.
+        head:
+          type: [string, 'null']
+          description: >-
+            Identifier of the current HEAD commit; null until the first
+            commit.
+    RepoList:
+      type: object
+      required: [repos, next_cursor]
+      additionalProperties: false
+      properties:
+        repos:
+          type: array
+          description: Possibly empty page of repositories.
+          items: {$ref: '#/components/schemas/Repo'}
+        next_cursor:
+          type: [string, 'null']
+          pattern: '^[0-9a-f]{32}$'
+          description: Cursor for the next page, or null on the last page.
+    Head:
+      type: object
+      required: [head]
+      additionalProperties: false
+      properties:
+        head:
+          type: [string, 'null']
+          description: >-
+            Identifier of the current HEAD commit; null until the first
+            commit.
+    CreateRepo:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$'
+          description: >-
+            1 to 64 ASCII characters starting with a letter or digit, then
+            letters, digits, "_", "." or "-".
+    PushState:
+      type: string
+      description: >-
+        CREATED follows create; RESERVED follows reserve; UPLOADING while
+        Blocks are uploaded; VERIFYING while finalize checks durability;
+        COMMITTED holds the result. ABORTED, EXPIRED and FAILED are terminal.
+      enum:
+        - CREATED
+        - RESERVED
+        - UPLOADING
+        - VERIFYING
+        - COMMITTED
+        - ABORTED
+        - EXPIRED
+        - FAILED
+    PushSession:
+      type: object
+      description: >-
+        A Push session as create, get, renew, abort, reserve and finalize
+        return it. The storage key behind the session is never exposed.
+      required:
+        - id
+        - repo_id
+        - operation
+        - base_head
+        - target
+        - state
+        - created_ns
+        - expires_ns
+        - result
+        - failure
+      additionalProperties: false
+      properties:
+        id: {$ref: '#/components/schemas/SessionId'}
+        repo_id: {$ref: '#/components/schemas/RepoId'}
+        operation: {type: string, const: push}
+        base_head:
+          type: [string, 'null']
+          pattern: '^[0-9a-f]{64}$'
+          description: >-
+            The base_head of the creation request, null for an empty
+            repository.
+        target: {$ref: '#/components/schemas/ObjectId'}
+        state: {$ref: '#/components/schemas/PushState'}
+        created_ns:
+          type: integer
+          format: int64
+          description: Creation time in Unix nanoseconds.
+        expires_ns:
+          type: integer
+          format: int64
+          description: >-
+            Lease expiry in Unix nanoseconds; POST renew moves it ahead.
+        result:
+          type: [string, 'null']
+          pattern: '^[0-9a-f]{64}$'
+          description: The Commit ID once state is COMMITTED, otherwise null.
+        failure:
+          type: [string, 'null']
+          description: Why the session ended in FAILED, or null.
+    CreatePush:
+      type: object
+      required: [base_head, target, idempotency_key]
+      additionalProperties: false
+      properties:
+        base_head:
+          type: [string, 'null']
+          pattern: '^[0-9a-f]{64}$'
+          description: >-
+            Required and nullable: the current Commit ID of the repository,
+            or null for an empty repository. A stale value is refused at
+            finalize, not here.
+        target: {$ref: '#/components/schemas/ObjectId'}
+        idempotency_key:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: '^[A-Za-z0-9_.-]{1,128}$'
+          description: >-
+            Client-chosen key, unique per owner, repository and operation.
+            The same key with a different request is 409 code conflict.
+    Reserve:
+      type: object
+      required: [parts, manifest_hash]
+      additionalProperties: false
+      properties:
+        parts:
+          type: integer
+          minimum: 1
+          maximum: 4096
+          description: Number of manifest parts that were staged.
+        manifest_hash:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+          description: >-
+            Untyped SHA-256 over ASCII rag-push-manifest-v1, a zero byte and
+            each part's raw SHA-256 digest from part 0 to parts-1, in hex.
+    ManifestPart:
+      type: array
+      maxItems: 8192
+      description: >-
+        The descriptors of one part. Edges the server must examine before
+        reserving; Block bytes travel only on the object upload.
+      items: {$ref: '#/components/schemas/Descriptor'}
+    Descriptor:
+      type: object
+      required: [id, kind, size]
+      additionalProperties: false
+      properties:
+        id: {$ref: '#/components/schemas/ObjectId'}
+        kind:
+          type: integer
+          enum: [1, 2, 3, 4]
+          description: 1 Block, 2 File, 3 Tree, 4 Commit.
+        size:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 4194304
+          description: Length of the payload in bytes.
+        payload:
+          type: string
+          contentEncoding: base64
+          description: >-
+            Standard padded base64 of the canonical bytes of a File, Tree
+            or Commit; absent for a Block.
+      oneOf:
+        - properties:
+            kind: {const: 1}
+          not: {required: [payload]}
+        - properties:
+            kind: {enum: [2, 3, 4]}
+          required: [payload]
+    ManifestPartAccepted:
+      type: object
+      required: [part]
+      additionalProperties: false
+      properties:
+        part:
+          type: integer
+          minimum: 0
+          description: The part number just stored.
+    ObjectAccepted:
+      type: object
+      required: [id]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/ObjectId'
+          description: The Block now durable for the caller.
+    MissingPage:
+      type: object
+      required: [missing, next_cursor]
+      additionalProperties: false
+      properties:
+        missing:
+          type: array
+          description: Block IDs still to upload, ascending; possibly empty.
+          items: {$ref: '#/components/schemas/ObjectId'}
+        next_cursor:
+          type: [string, 'null']
+          pattern: '^[0-9a-f]{64}$'
+          description: Cursor for the next page, or null on the last page.
+    CreatePull:
+      type: object
+      additionalProperties: false
+      description: >-
+        Optional body for opening a Pull session. An empty object {} or
+        {"commit": null} resolves the repository's current HEAD inside the
+        same transaction.
+      properties:
+        commit:
+          type: [string, 'null']
+          pattern: '^[0-9a-f]{64}$'
+          description: >-
+            Typed Commit ID to pin, or null/omitted to resolve HEAD in the
+            same transaction.
+    PullSession:
+      type: object
+      description: >-
+        A Pull session as create, get, renew and abort return it. The
+        storage key behind the session is never exposed.
+      required:
+        - id
+        - repo_id
+        - operation
+        - base_head
+        - target
+        - state
+        - created_ns
+        - expires_ns
+        - result
+        - failure
+      additionalProperties: false
+      properties:
+        id: {$ref: '#/components/schemas/SessionId'}
+        repo_id: {$ref: '#/components/schemas/RepoId'}
+        operation: {type: string, const: pull}
+        base_head:
+          type: [string, 'null']
+          pattern: '^[0-9a-f]{64}$'
+          description: Always null for a Pull session.
+        target:
+          $ref: '#/components/schemas/ObjectId'
+          description: The resolved Commit ID pinned by this Pull session.
+        state: {$ref: '#/components/schemas/PushState'}
+        created_ns:
+          type: integer
+          format: int64
+          description: Creation time in Unix nanoseconds.
+        expires_ns:
+          type: integer
+          format: int64
+          description: >-
+            Lease expiry in Unix nanoseconds; POST renew moves it ahead.
+        result:
+          type: [string, 'null']
+          pattern: '^[0-9a-f]{64}$'
+          description: Null for a Pull session.
+        failure:
+          type: [string, 'null']
+          description: Failure reason if any, or null.
+    ManifestPage:
+      type: object
+      required: [objects, next_cursor]
+      additionalProperties: false
+      description: >-
+        One ascending page of object descriptors for a Pull session. Total
+        embedded metadata bytes may shorten a page below limit; continue
+        while next_cursor is non-null.
+      properties:
+        objects:
+          type: array
+          description: >-
+            Pinned snapshot object descriptors in ascending object ID order.
+          items: {$ref: '#/components/schemas/Descriptor'}
+        next_cursor:
+          type: [string, 'null']
+          pattern: '^[0-9a-f]{64}$'
+          description: >-
+            Exclusive cursor (last object ID on this page) for the next
+            page, or null on the last page.
+    ChangeCount:
+      type: object
+      required: [objects, bytes]
+      additionalProperties: false
+      properties:
+        objects:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Snapshot objects counted (excluding the Commit).
+        bytes:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Logical Block bytes counted.
+    SnapshotContent:
+      type: object
+      required: [files, directories, blocks, bytes]
+      additionalProperties: false
+      properties:
+        files: {type: integer, format: int64, minimum: 0}
+        directories: {type: integer, format: int64, minimum: 0}
+        blocks: {type: integer, format: int64, minimum: 0}
+        bytes: {type: integer, format: int64, minimum: 0}
+    CommitSummary:
+      type: object
+      description: >-
+        Permanent bounded audit summary comparing a commit's snapshot
+        against its parent.
+      additionalProperties: true
+      properties:
+        added: {$ref: '#/components/schemas/ChangeCount'}
+        removed: {$ref: '#/components/schemas/ChangeCount'}
+        reused: {$ref: '#/components/schemas/ChangeCount'}
+        present: {$ref: '#/components/schemas/SnapshotContent'}
+    CommitRecord:
+      type: object
+      required:
+        - id
+        - parent
+        - root
+        - author
+        - time_ns
+        - message
+        - summary
+        - retained
+      additionalProperties: false
+      description: >-
+        Permanent commit history record. Survives pruning of its snapshot's
+        contents with retained set to false.
+      properties:
+        id: {$ref: '#/components/schemas/ObjectId'}
+        parent:
+          type: [string, 'null']
+          pattern: '^[0-9a-f]{64}$'
+          description: Parent Commit ID, or null for the initial commit.
+        root:
+          $ref: '#/components/schemas/ObjectId'
+          description: Root Tree typed object ID of the snapshot.
+        author:
+          type: string
+          description: NAS username recorded in the Commit object.
+        time_ns:
+          type: integer
+          format: int64
+          description: Commit timestamp in Unix nanoseconds.
+        message:
+          type: string
+          description: UTF-8 commit message (at most 4096 UTF-8 bytes).
+        summary: {$ref: '#/components/schemas/CommitSummary'}
+        retained:
+          type: boolean
+          description: >-
+            True while the snapshot's objects remain retained for new Pull
+            or Restore requests; false after pruning.
+    CommitPage:
+      type: object
+      required: [commits, next_cursor]
+      additionalProperties: false
+      description: >-
+        One newest-first ancestry page of CommitRecord entries.
+      properties:
+        commits:
+          type: array
+          description: Possibly empty page of CommitRecord entries.
+          items: {$ref: '#/components/schemas/CommitRecord'}
+        next_cursor:
+          type: [string, 'null']
+          pattern: '^[0-9a-f]{64}$'
+          description: >-
+            Inclusive Commit ID of the next older commit to start the next
+            page, or null when no older commits remain.
+    RestoreRequest:
+      type: object
+      required: [base_head, commit, idempotency_key]
+      additionalProperties: false
+      properties:
+        base_head:
+          type: [string, 'null']
+          pattern: '^[0-9a-f]{64}$'
+          description: >-
+            Required and nullable: expected current HEAD Commit ID of the
+            repository. A mismatch answers 409 code head_conflict with the
+            latest head in details.head.
+        commit:
+          $ref: '#/components/schemas/ObjectId'
+          description: >-
+            Typed Commit ID of the retained historical snapshot to restore.
+        idempotency_key:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: '^[A-Za-z0-9_.-]{1,128}$'
+          description: >-
+            Client-chosen key, unique per owner, repository and operation,
+            bound to both base_head and commit. Reusing the key with a
+            different request is 409 code conflict.
+    RestoreSession:
+      type: object
+      description: >-
+        A committed Restore session returned by POST /repos/{id}/restore,
+        newly committed or replayed under the same idempotency key. The
+        storage key behind the session is never exposed.
+      required:
+        - id
+        - repo_id
+        - operation
+        - base_head
+        - target
+        - state
+        - created_ns
+        - expires_ns
+        - result
+        - failure
+      additionalProperties: false
+      properties:
+        id: {$ref: '#/components/schemas/SessionId'}
+        repo_id: {$ref: '#/components/schemas/RepoId'}
+        operation: {type: string, const: restore}
+        base_head:
+          type: [string, 'null']
+          pattern: '^[0-9a-f]{64}$'
+          description: The base_head of the restore request.
+        target:
+          $ref: '#/components/schemas/ObjectId'
+          description: The newly created restore Commit ID.
+        state:
+          $ref: '#/components/schemas/PushState'
+          description: COMMITTED on a 200 restore response.
+        created_ns:
+          type: integer
+          format: int64
+          description: Creation time in Unix nanoseconds.
+        expires_ns:
+          type: integer
+          format: int64
+          description: Session expiry timestamp in Unix nanoseconds.
+        result:
+          type: [string, 'null']
+          pattern: '^[0-9a-f]{64}$'
+          description: The newly committed restore Commit ID once COMMITTED.
+        failure:
+          type: [string, 'null']
+          description: Failure reason if any, or null.
+  responses:
+    AccountLanguage:
+      description: The stored canonical preference, or null when unset.
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [language]
+            additionalProperties: false
+            properties:
+              language: {enum: [en, zh-Hant, zh-Hans, null]}
+    Capabilities:
+      description: Versions, chunk profile and limits advertised by this server.
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Capabilities'}
+    Quota:
+      description: The caller's quota ledger.
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Quota'}
+    RepoList:
+      description: One page of the caller's repositories.
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/RepoList'}
+    Repo:
+      description: Repository metadata.
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Repo'}
+    RepoCreated:
+      description: The new repository; head is null.
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+        Location:
+          schema: {type: string}
+          description: URL of the new repository.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Repo'}
+    Head:
+      description: Current HEAD of the repository.
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Head'}
+    BadRequest:
+      description: >-
+        code invalid_argument. A limit outside 1 to 256, a malformed or
+        repeated query parameter, a cursor that is not an identifier of the
+        listed kind, a create body that is not exactly {"name": string}, a
+        refused name, a Push create or reserve body that is not exactly the
+        documented object (a missing, null, duplicated or unknown member, a
+        wrong type, trailing data), a manifest part number that is not a
+        canonical decimal below max_manifest_parts, an object ID that is not
+        64 lowercase hex digits, or a request the session service refused as
+        invalid. details names the field or reason.
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          examples:
+            limit:
+              value:
+                code: invalid_argument
+                message: invalid query
+                retryable: false
+                details: {field: limit, min: 1, max: 256}
+            body:
+              value:
+                code: invalid_argument
+                message: invalid request body
+                retryable: false
+                details: {field: name, reason: wrong_type}
+    Unauthorized:
+      description: >-
+        code unauthorized. The bearer token is missing, malformed, unknown,
+        expired or revoked.
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+        WWW-Authenticate:
+          schema: {type: string}
+          description: Bearer challenge.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          examples:
+            token:
+              value:
+                code: unauthorized
+                message: valid bearer token required
+                retryable: false
+                details: null
+    Forbidden:
+      description: >-
+        code insufficient_scope. The token is valid but lacks the scope the
+        operation needs; details.required_scopes lists the scopes accepted.
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+        WWW-Authenticate:
+          schema: {type: string}
+          description: Bearer challenge with error="insufficient_scope".
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          examples:
+            scope:
+              value:
+                code: insufficient_scope
+                message: token lacks a required scope
+                retryable: false
+                details: {required_scopes: ['repo:write']}
+    NotFound:
+      description: >-
+        code not_found. Unknown route, or a repository that is malformed,
+        missing or owned by someone else.
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          examples:
+            repo:
+              value:
+                code: not_found
+                message: repository not found
+                retryable: false
+                details: null
+    MethodNotAllowed:
+      description: >-
+        code method_not_allowed. The path exists but not with this method;
+        Allow lists the accepted ones.
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+        Allow:
+          schema: {type: string}
+          description: Comma-separated accepted methods.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          examples:
+            method:
+              value:
+                code: method_not_allowed
+                message: method not allowed
+                retryable: false
+                details: null
+    Conflict:
+      description: >-
+        code repo_exists. The caller already has a repository with this
+        name.
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          examples:
+            name:
+              value:
+                code: repo_exists
+                message: repository already exists
+                retryable: false
+                details: null
+    PayloadTooLarge:
+      description: code payload_too_large. The body exceeds details.limit_bytes.
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          examples:
+            body:
+              value:
+                code: payload_too_large
+                message: request body exceeds the limit
+                retryable: false
+                details: {limit_bytes: 4096}
+    Unavailable:
+      description: >-
+        Retry after the indicated delay. Code busy means all concurrent
+        request slots are occupied; maintenance means an exclusive job is
+        draining or has stopped remote admission.
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+        Retry-After: {schema: {type: string, example: '1'}}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Internal:
+      description: >-
+        code internal_error. retryable is true; the cause stays in the
+        server log.
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          examples:
+            error:
+              value:
+                code: internal_error
+                message: internal error
+                retryable: true
+                details: null
+    PushCreated:
+      description: >-
+        The session in state CREATED, newly or replayed under the same
+        idempotency key; Location carries its URL.
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+        Location:
+          schema: {type: string}
+          description: URL of the session, /api/v1/pushes/{sid}.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/PushSession'}
+    PushSession:
+      description: >-
+        The session after the operation: RESERVED after reserve, ABORTED
+        after abort, COMMITTED after a completed finalize, with a later
+        expires_ns after renew.
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/PushSession'}
+    PushAccepted:
+      description: >-
+        The commit is still running: state is VERIFYING. Poll
+        GET /api/v1/pushes/{sid} until state is COMMITTED or terminal;
+        repeating finalize meanwhile returns the same original result.
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/PushSession'}
+    ManifestPartAccepted:
+      description: The part is stored; the same bytes may be sent again.
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ManifestPartAccepted'}
+    ObjectAccepted:
+      description: The Block is durable for the caller; idempotent on retry.
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ObjectAccepted'}
+    MissingPage:
+      description: One ascending page of Block IDs still to upload.
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/MissingPage'}
+    InsufficientStorage:
+      description: >-
+        code quota_exceeded or insufficient_storage. The logical quota or
+        the physical space cannot hold this reservation; details carry the
+        shortfall as the server computed it. retryable is false: the
+        identical request cannot succeed until the client frees capacity.
+        The session is left for the client to abort.
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          examples:
+            quota:
+              value:
+                code: quota_exceeded
+                message: quota exceeded
+                retryable: false
+                details: {shortage_bytes: 1048576, shortage_objects: 0}
+    PushConflict:
+      description: >-
+        code busy (another request writes the same new object; retryable
+        true), incomplete (parts or snapshot dependencies missing or
+        invalid), conflict (idempotency key, part bytes or session state) or
+        head_conflict (the repository head moved since base_head; details
+        carries the current head and the session is FAILED).
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          examples:
+            busy:
+              value:
+                code: busy
+                message: another upload of this object is in progress
+                retryable: true
+                details: null
+            incomplete:
+              value:
+                code: incomplete
+                message: missing or invalid snapshot dependencies
+                retryable: false
+                details: null
+            conflict:
+              value:
+                code: conflict
+                message: session state conflict
+                retryable: false
+                details: null
+            head:
+              value:
+                code: head_conflict
+                message: base head is no longer the repository head
+                retryable: false
+                details:
+                  head: "0123456789abcdef0123456789abcdef\
+                    0123456789abcdef0123456789abcdef"
+    PushForbidden:
+      description: >-
+        code insufficient_scope when the token lacks repo:write, or
+        permission_denied when the server withdrew write permission after
+        authorization began (for example a revoked token or a disabled
+        account); finalize, prune and restore re-check this before
+        committing.
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          examples:
+            withdrawn:
+              value:
+                code: permission_denied
+                message: operation not permitted
+                retryable: false
+                details: null
+    RequestTimeout:
+      description: >-
+        code request_timeout, retryable true. The request ended before the
+        server finished reading or serving it: the client stalled past the
+        server's read timeout or went away. Nothing was committed for it;
+        repeat the request.
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          examples:
+            stalled:
+              value:
+                code: request_timeout
+                message: the request ended before it completed
+                retryable: true
+                details: null
+    PullCreated:
+      description: >-
+        The Pull session with its resolved target Commit ID, state and lease
+        expiry; Location carries its URL.
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+        Location:
+          schema: {type: string}
+          description: URL of the Pull session, /api/v1/pulls/{sid}.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/PullSession'}
+    PullSession:
+      description: >-
+        The Pull session after get, renew (updated expires_ns) or abort
+        (terminal state ABORTED).
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/PullSession'}
+    ManifestPage:
+      description: >-
+        One ascending page of object descriptors pinned by the Pull session;
+        may contain fewer than limit items when bounded by total metadata
+        payload bytes.
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ManifestPage'}
+    ObjectContent:
+      description: >-
+        Entire raw object bytes for an un-ranged GET on a pinned object.
+      headers:
+        Cache-Control: {$ref: '#/components/headers/PrivateNoStore'}
+        ETag: {$ref: '#/components/headers/ObjectETag'}
+        Accept-Ranges: {$ref: '#/components/headers/AcceptRanges'}
+        Content-Length:
+          schema: {type: integer, format: int64, minimum: 1}
+          description: Exact length of the object in bytes.
+      content:
+        application/octet-stream:
+          schema:
+            type: string
+            format: binary
+            description: Raw object bytes.
+    ObjectPartialContent:
+      description: >-
+        Requested single byte slice (bounded, open-ended or suffix) of a
+        pinned object.
+      headers:
+        Cache-Control: {$ref: '#/components/headers/PrivateNoStore'}
+        ETag: {$ref: '#/components/headers/ObjectETag'}
+        Accept-Ranges: {$ref: '#/components/headers/AcceptRanges'}
+        Content-Range:
+          schema: {type: string, pattern: '^bytes [0-9]+-[0-9]+/[0-9]+$'}
+          description: >-
+            Inclusive byte range and total length (bytes first-last/length).
+        Content-Length:
+          schema: {type: integer, format: int64, minimum: 1}
+          description: Exact length of the returned byte slice.
+      content:
+        application/octet-stream:
+          schema:
+            type: string
+            format: binary
+            description: Requested byte slice of the raw object.
+    RangeNotSatisfiable:
+      description: >-
+        code invalid_range. Returned when Range is malformed, requests
+        multiple ranges or cannot be satisfied within the object length.
+        Content-Range carries bytes */length.
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+        Accept-Ranges: {$ref: '#/components/headers/AcceptRanges'}
+        Content-Range:
+          schema: {type: string, pattern: '^bytes \*/[0-9]+$'}
+          description: >-
+            Unsatisfiable range indicator with total object length
+            (bytes */length).
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          examples:
+            range:
+              value:
+                code: invalid_range
+                message: single byte range required within object
+                retryable: false
+                details: null
+    CommitPage:
+      description: >-
+        One newest-first ancestry page of permanent CommitRecord entries.
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/CommitPage'}
+    CommitRecord:
+      description: >-
+        The permanent CommitRecord after pruning (retained false).
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/CommitRecord'}
+    RestoreSession:
+      description: >-
+        The committed Restore session (operation "restore", state
+        COMMITTED), newly committed or replayed under the same
+        idempotency_key.
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/RestoreSession'}
+    PullConflict:
+      description: >-
+        code conflict (session expired/closed or attempt to prune the current
+        HEAD) or busy (concurrent operation in progress; retryable true).
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          examples:
+            conflict:
+              value:
+                code: conflict
+                message: session state conflict
+                retryable: false
+                details: null
+            busy:
+              value:
+                code: busy
+                message: another operation on this resource is in progress
+                retryable: true
+                details: null
+    RestoreConflict:
+      description: >-
+        code head_conflict (repository HEAD moved since base_head;
+        details.head carries the latest HEAD Commit ID or null, retryable
+        false), conflict (idempotency_key reused with a different base_head
+        or commit), incomplete (pruned snapshot or missing dependencies),
+        or busy (concurrent operation; retryable true).
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          examples:
+            head:
+              value:
+                code: head_conflict
+                message: base head is no longer the repository head
+                retryable: false
+                details:
+                  head: "0123456789abcdef0123456789abcdef\
+                    0123456789abcdef0123456789abcdef"
+            conflict:
+              value:
+                code: conflict
+                message: restore request conflict
+                retryable: false
+                details: null
+            busy:
+              value:
+                code: busy
+                message: another operation is in progress
+                retryable: true
+                details: null
+  headers:
+    ContentLanguage:
+      description: Language selected for this response's human-readable text.
+      schema: {type: string, enum: [en, zh-Hant, zh-Hans]}
+    VaryLanguage:
+      description: Includes Accept-Language for negotiated responses.
+      schema: {type: string}
+      example: Accept-Language
+    NoStore:
+      schema: {type: string, const: no-store}
+      description: Responses are per-user and never cached.
+    PrivateNoStore:
+      schema: {type: string, const: 'private, no-store'}
+      description: Binary object responses are per-user and never cached.
+    ObjectETag:
+      schema: {type: string, pattern: '^"[0-9a-f]{64}"$'}
+      description: >-
+        Quoted typed SHA-256 object identifier ("<64 lowercase hex>").
+    AcceptRanges:
+      schema: {type: string, const: bytes}
+      description: Advertises single byte-range support.

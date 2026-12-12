@@ -1,0 +1,25 @@
+# Example only. Copy outside the checkout before editing.
+# Validate offline with: ragctl config validate --config /path/to/ragd.toml
+[server]
+socket = "/run/ragd/admin.sock"
+database = "/var/lib/ragd/metadata.sqlite"
+# Empty selects the rag-admin group. For a local trial, use your numeric GID.
+admin_gid = ""
+
+# Set all three together for HTTPS. Empty values leave only the admin socket.
+https_listen = ""
+tls_cert = ""
+tls_key = ""
+
+[storage]
+# Set both to enable transfers. volume_id must match .rag-volume-v1-id in
+# the private volume root. Optionally bind it to a Linux filesystem UUID.
+data_dir = ""
+volume_id = ""
+filesystem_uuid = ""
+
+[maintenance]
+bytes_per_second = 8388608
+
+[backup]
+interval = "24h"

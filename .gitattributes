@@ -1,0 +1,6 @@
+# The Linux build also runs on Windows checkouts via WSL.
+* text=auto eol=lf
+*.svg text
+*.png binary
+*.jpg binary
+*.gif binary

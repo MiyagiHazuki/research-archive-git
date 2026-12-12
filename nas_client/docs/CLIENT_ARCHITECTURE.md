@@ -6,7 +6,7 @@
 
 此文件保留第一階段的設計決策。實際命令請看[快速使用說明](../README.md)或執行 `rag --help`。
 
-評審時建議先看[模組邊界](#2-模組與介面邊界)和[目錄樹](#3-目標倉庫目錄樹)，再看[工作區與傳輸流程](#5-工作區與傳輸流程)。其中 `HEAD` 是服務端目前版本，`base_head` 是本次修改所依據的版本；租約是服務端在期限內為傳輸保留物件的承諾。
+先看[模組邊界](#2-模組與介面邊界)和[目錄樹](#3-目標倉庫目錄樹)，再看[工作區與傳輸流程](#5-工作區與傳輸流程)。其中 `HEAD` 是服務端目前版本，`base_head` 是本次修改所依據的版本；租約是服務端在期限內為傳輸保留物件的承諾。
 
 ## 1. 從服務端沿用的設計原則
 
@@ -46,8 +46,8 @@ flowchart LR
 | `cmd/rag`、`internal/cli` | `main` 傳入參數及輸出流並回傳退出碼。`cli.Run` 建立 Cobra 命令樹，驗證旗標、確認破壞性操作，按需開啟依賴。`--help`、設定驗證及本機 `status` 可離線使用。 |
 | `internal/config`、`internal/i18n` | 前者解析有大小限制的 TOML、驗證 URL 和憑證來源；後者載入內嵌語系與具名參數樣板。兩者不發 HTTP 請求。 |
 | `internal/protocol` | 定義 `Capabilities`、`Repo`、`Quota`、`Session`、`Descriptor`、各分頁與請求。`APIError` 保留遠端錯誤的機器可讀欄位，供 `transfer` 分類，不引入 HTTP 客戶端或本機狀態。 |
-| `internal/remote` | 每個方法對應一次 HTTP 交換。組裝路徑、Bearer、語言及超時，檢查狀態碼、回傳識別碼與大小。`Upload` 消費指定長度的 `io.Reader`；`Download` 回傳已檢查標頭的串流，由呼叫端關閉。禁止在底層一律重送。 |
-| `internal/transfer` | 執行 `Init`、`Status`、`Push`、`Pull`、`Restore`、`Resume`、`Abort`。按使用情境定義 `Pushes`、`Pulls`、`Histories` 及進度讀寫介面；決定何時查狀態、續租、重試、更新基準。計時與等待可替換，便於測試過期及取消。 |
+| `internal/remote` | 每個方法對應一次 HTTP 交換。組裝路徑、Bearer、語言及超時，檢查狀態碼、回傳識別碼與大小。`Upload` 每次傳送一個已驗證的 Block；`Download` 回傳已檢查標頭的串流，由呼叫端關閉。禁止在底層一律重送。 |
+| `internal/transfer` | 執行 `Init`、`Status`、`Push`、`Pull`、`Restore`、`Resume`、`Abort`。按使用情境定義 `Pushes`、`Pulls`、`Restorer` 等介面；決定何時查狀態、續租、重試、更新基準。計時與等待可替換，便於測試過期及取消。 |
 | `internal/snapshot` | 消費目錄項與檔案串流，產生有序物件及 Block 位置；經小型索引介面逐筆寫入或查找。負責清單切片、摘要、物件圖完整性及深度檢查。無 HTTP、SQL、命令列或實際目的路徑。 |
 | `internal/worktree` | 負責根目錄約束、走訪、按位置重讀 Block、暫存還原、權限與時間、切換及回滾。以相對路徑和已驗證的物件操作檔案；不判斷遠端 HEAD。 |
 | `internal/state`、`migrations` | 以本機 SQLite 實作基準、工作階段日誌與物件索引。管理工作區鎖、schema 升級及已完成任務的清理；提供短交易方法，不向上暴露 SQL。 |
@@ -56,7 +56,7 @@ flowchart LR
 
 ## 3. 目標倉庫目錄樹
 
-以下展開用戶端的預計原始碼與測試位置；現有服務端只列出邊界。第二階段起隨功能建立檔案，不先放空套件或佔位檔。
+以下列出兩個模組的主要入口和測試位置。完整的套件分工見[用戶端](../INTENT.md)與[服務端](../../nas_server/INTENT.md)。
 
 ```text
 research-archive-git/
@@ -72,15 +72,15 @@ research-archive-git/
     ├── go.mod
     ├── go.sum
     ├── docs/
-    │   └── CLIENT_ARCHITECTURE.md      # 本次設計稿
+    │   └── CLIENT_ARCHITECTURE.md      # 架構與通訊契約
     ├── cmd/rag/
     │   └── main.go
     ├── internal/
     │   ├── cli/
     │   │   ├── root.go                 # Run、全域旗標、依賴組裝
     │   │   ├── repos.go                # capabilities、quota、repo
-    │   │   ├── workspace.go            # init、status、clone、export
-    │   │   ├── transfer.go             # push、pull、resume、abort
+    │   │   ├── checkout.go             # clone、pull、export
+    │   │   ├── transfer.go             # init、status、push、resume、abort
     │   │   ├── history.go              # log、prune、restore
     │   │   ├── language.go
     │   │   ├── output.go
@@ -103,8 +103,9 @@ research-archive-git/
     │   │   ├── client.go               # TLS、請求、回應及大小上限
     │   │   ├── metadata.go
     │   │   ├── push.go
-    │   │   ├── history.go              # Pull 與歷史端點
-    │   │   ├── errors.go
+    │   │   ├── pull.go
+    │   │   ├── history.go
+    │   │   ├── decode.go
     │   │   └── client_test.go
     │   ├── transfer/
     │   │   ├── coordinator.go
@@ -113,32 +114,37 @@ research-archive-git/
     │   │   ├── restore.go
     │   │   ├── session.go              # 續租、恢復、取消
     │   │   ├── retry.go
-    │   │   └── coordinator_test.go
+    │   │   ├── download.go
+    │   │   ├── checkout.go
+    │   │   └── recovery_linux_test.go
     │   ├── snapshot/
     │   │   ├── build.go
     │   │   ├── manifest.go
     │   │   ├── verify.go
     │   │   └── manifest_test.go
     │   ├── worktree/
-    │   │   ├── scan.go
-    │   │   ├── paths.go
-    │   │   ├── checkout.go
-    │   │   ├── recover.go
-    │   │   └── checkout_test.go
+    │   │   ├── scan_linux.go
+    │   │   ├── open_linux.go
+    │   │   ├── checkout_linux.go
+    │   │   ├── recover_linux.go
+    │   │   └── checkout_linux_test.go
     │   └── state/
     │       ├── sqlite.go
     │       ├── lock_linux.go
-    │       ├── baseline.go
+    │       ├── changes.go
     │       ├── index.go
-    │       ├── journal.go
-    │       └── journal_test.go
+    │       ├── cache_linux.go
+    │       └── index_linux_test.go
     ├── migrations/
     │   ├── schema.go
     │   └── 001_workspace.sql
     └── tests/                          # 跨模組驗收，測試資料在 TempDir 產生
-        ├── contract_test.go
+        ├── fixture_linux_test.go
+        ├── metadata_linux_test.go
+        ├── push_linux_test.go
         ├── roundtrip_linux_test.go
-        └── recovery_linux_test.go
+        ├── history_linux_test.go
+        └── server_memory_linux_test.go
 ```
 
 ## 4. HTTPS v1 契約
@@ -264,28 +270,21 @@ JSON 的必填可空欄位須區分缺鍵、`null` 和值；請求不送未定�
 | 507 `quota_exceeded`／`insufficient_storage` | 分別提示帳戶缺額或設備空間；有可取消的預留時提供 `abort`，不自動刪除歷史 | 4 |
 | 409 `busy`、408、503 `maintenance`／`busy`、可重試的 5xx、網路中斷 | 先判斷操作能否安全重播。已收拒絕須 `retryable=true`，遵守 `Retry-After`，採有抖動的指數退避，受次數、租期和命令期限約束。逾時且結果不明先查證 | 5（仍未完成時） |
 
-**與目前實作的相容點。** [HEAD 衝突](../../nas_server/internal/storage/push_finalize.go)和 Restore 使用 `details.head`；[預留失敗](../../nas_server/internal/storage/push_reserve.go)使用 `shortage_bytes`、`shortage_objects`，而[寫入失敗](../../nas_server/internal/storage/upload_linux.go)可能只有 `requested_bytes`。本機 OpenAPI 個別範例寫成 `current_head`、`short_bytes`。以實際欄位為準，缺值時顯示錯誤碼與可用細節，勿把請求量當缺額。
+**與目前實作的相容點。** [HEAD 衝突](../../nas_server/internal/storage/push_finalize.go)和 Restore 使用 `details.head`；[預留失敗](../../nas_server/internal/storage/push_reserve.go)使用 `shortage_bytes`、`shortage_objects`，而[寫入失敗](../../nas_server/internal/storage/upload_linux.go)可能只有 `requested_bytes`。詳見 [OpenAPI](../../nas_server/api/remote.yaml)。缺值時顯示錯誤碼與可用細節，勿把請求量當缺額。
 
 ## 7. 本機驗收與版本控制
 
-本機查閱的 `nas_server/api/remote.yaml`、`nas_server/docs/` 及 `nas_server/tests/` 目前由根目錄規則排除。上方連結指向 Git 追蹤的實作；可從 [HTTP 路由](../../nas_server/internal/httpapi/metadata.go)、[Push](../../nas_server/internal/httpapi/push.go)、[Pull 與歷史](../../nas_server/internal/httpapi/history.go)、[刪庫](../../nas_server/internal/httpapi/lifecycle.go)、[帳戶語言](../../nas_server/internal/httpapi/profile.go) 及[授權](../../nas_server/internal/auth/tokens.go)追溯契約。後續用戶端測試要能從乾淨的 Git checkout 執行，測試夾具不依賴上述本機文件。
+可從 [HTTP 路由](../../nas_server/internal/httpapi/metadata.go)、[Push](../../nas_server/internal/httpapi/push.go)、[Pull 與歷史](../../nas_server/internal/httpapi/history.go)、[刪庫](../../nas_server/internal/httpapi/lifecycle.go)、[帳戶語言](../../nas_server/internal/httpapi/profile.go) 及[授權](../../nas_server/internal/auth/tokens.go)追溯契約。
 
 | 里程碑 | 本機驗收條件 |
 | --- | --- |
-| 本次：設計核對 | 已比對 27 項 HTTP 操作；臨時 Go 模組在 Linux／Windows amd64 目標下以 `go list -deps` 解析兩個共用套件，除這兩個套件外只需標準庫。這項檢查範圍限於共用套件。 |
-| 下一步：CLI 與 HTTPS | 離線說明、設定、語系、遮蔽、退出碼。`httptest.NewTLSServer` 驗證 TLS、重導向拒絕、唯語言權限、分頁、未知版本、停用傳輸和錯誤分類。 |
+| 設計核對 | 已比對 27 項 HTTP 操作；臨時 Go 模組在 Linux／Windows amd64 目標下以 `go list -deps` 解析兩個共用套件，除這兩個套件外只需標準庫。這項檢查範圍限於共用套件。 |
+| CLI 與 HTTPS | 離線說明、設定、語系、遮蔽、退出碼。`httptest.NewTLSServer` 驗證 TLS、重導向拒絕、唯語言權限、分頁、未知版本、停用傳輸和錯誤分類。 |
 | 快照與 Push | 固定向量核對 ID、分片和摘要；空檔、重複塊、來源變動、超限、507、HEAD 競爭；模擬斷線及 202，重播後僅有一次提交。 |
 | Clone、Pull、歷史與恢復 | 本機 `ragd` 往返比較檔案和中繼資料，測 206／416、短讀、錯誤雜湊、路徑越界、本機修改、切換中斷、續租、清理與還原；失敗時原資料仍可找回。 |
 
-在有既有 `nas_server/tests/` 和 Go 依賴快取的本機 Linux／WSL2 環境，可從倉庫根目錄重跑本次通過的 10 項服務端基準測試：
-
-```bash
-cd nas_server
-GOWORK=off GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GOVCS='*:off' \
-  go test -mod=readonly -count=1 -timeout=90s -v \
-  -run '^Test(ObjectFormatGoldenVectors|ChunkProfileVectors|ChunkBoundariesIgnoreReadSplits|RemoteRepositories|RemotePush|RemotePullHistory|RemoteAdminLifecycle|LanguageProfileContract|LanguageRemoteErrors|LanguageRemotePreAuthRefusals)$' ./tests
-```
+在 Linux／WSL2 準備好兩個模組的 Go 依賴後，從倉庫根目錄執行 `make check`。`make race` 可檢查並發問題，`make memory` 會另外執行大型清單的記憶體壓測。
 
 測試只用 Mock、回環介面和臨時目錄。整合測試由測試程序從同一 checkout 建置 `ragd`、`ragctl`，生成一次性憑證、帳戶、Token、資料卷、SQLite 及 socket，綁定 `127.0.0.1:0`。測試程序用 `ragctl` 準備夾具，`rag` 只走 HTTPS。隔離設定和代理，拒絕非回環目的地，結束時清理程序與資料。全程不連遠端 NAS、不部署。
 
-根 `.gitignore` 採預設排除、精確放行。本次僅新增本文件的例外。開始實作時，按目錄放行模組檔、Go 原始碼、遷移、語系及測試**原始碼**，在現有 `*_test.go`／`tests/` 排除規則後限定 `nas_client/`。持續排除建置與測試產物、覆蓋率、快取、工作區資料庫及 WAL、暫存樹、私鑰、Token 和個人設定。每個可驗收節點用 `git check-ignore`、`git diff --cached --check` 和本機測試核對，再獨立 commit、push 到指定 GitHub 倉庫，保留逐步回撤的邊界。
+根目錄的 [`.gitignore`](../../.gitignore) 採預設排除、精確放行。新增檔案時請參考[貢獻指南](../../CONTRIBUTING.md)，確認原始碼及測試都受版本控制，私鑰、Token、本機設定和測試產物留在本機。

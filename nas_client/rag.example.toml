@@ -1,0 +1,11 @@
+# Copy to ~/.config/rag/config.toml. Resolve file paths relative to this file.
+# Keep the token itself out of TOML. It belongs in a private 0600 file.
+default_remote = "local"
+# Optional display preference: en, zh-Hant or zh-Hans.
+language = "en"
+
+[remotes.local]
+url = "https://127.0.0.1:8443"
+token_file = "local.token"
+# Omit ca_file when the system trust store already trusts this server.
+ca_file = "local-ca.pem"

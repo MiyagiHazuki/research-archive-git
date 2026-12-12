@@ -1,0 +1,955 @@
+---
+openapi: 3.1.0
+info:
+  title: ragd local management API
+  version: '1'
+  description: >-
+    HTTP over the local Unix socket only. ragd checks the identity
+    of the connecting process using kernel credentials. Each request may select
+    its display language with Accept-Language; the default is English. Human
+    messages and doctor explanations are localized. Codes and structured
+    facts retain their types and values.
+paths:
+  /users:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: listUsers
+      responses:
+        '200':
+          description: Users ordered by username, or an empty array.
+          headers:
+            Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+            Vary: {$ref: '#/components/headers/VaryLanguage'}
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - properties:
+                      data:
+                        type: array
+                        items: {$ref: '#/components/schemas/User'}
+        '503': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: createUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateUser'}
+      responses:
+        '201': {$ref: '#/components/responses/User'}
+        '400': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /users/{username}:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - in: path
+        name: username
+        required: true
+        schema: {$ref: '#/components/schemas/Username'}
+    get:
+      operationId: inspectUser
+      responses:
+        '200': {$ref: '#/components/responses/User'}
+        '404': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /users/{username}/tokens:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - in: path
+        name: username
+        required: true
+        schema: {$ref: '#/components/schemas/Username'}
+    get:
+      operationId: listUserTokens
+      responses:
+        '200':
+          description: Public metadata only, filtered by owner.
+          headers:
+            Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+            Vary: {$ref: '#/components/headers/VaryLanguage'}
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - properties:
+                      data:
+                        type: array
+                        items: {$ref: '#/components/schemas/TokenInfo'}
+        '503': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: issueUserToken
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scopes]
+              additionalProperties: false
+              properties:
+                scopes: {$ref: '#/components/schemas/Scopes'}
+                expires:
+                  type: string
+                  description: Positive Go duration, e.g. 1h. Omit for 30 days.
+      responses:
+        '201':
+          description: Only this response contains the bearer secret.
+          headers:
+            Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+            Vary: {$ref: '#/components/headers/VaryLanguage'}
+            Cache-Control: {schema: {type: string, const: no-store}}
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - properties:
+                      data:
+                        allOf:
+                          - $ref: '#/components/schemas/TokenInfo'
+                          - type: object
+                            required: [token]
+                            properties: {token: {type: string}}
+        '503': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /tokens/{id}:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - in: path
+        name: id
+        required: true
+        schema: {type: string, pattern: '^t_[0-9a-f]{32}$'}
+    delete:
+      operationId: revokeToken
+      responses:
+        '200':
+          description: Public metadata of the revoked grant, including on retry.
+          headers:
+            Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+            Vary: {$ref: '#/components/headers/VaryLanguage'}
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - properties:
+                      data: {$ref: '#/components/schemas/TokenInfo'}
+        '503': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /status:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      operationId: status
+      responses:
+        '200':
+          description: Runtime facts of the daemon; see the Status schema.
+          headers:
+            Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+            Vary: {$ref: '#/components/headers/VaryLanguage'}
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - properties:
+                      data: {$ref: '#/components/schemas/Status'}
+        default: {$ref: '#/components/responses/Error'}
+  /operations/{action}:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - in: path
+        name: action
+        required: true
+        schema: {$ref: '#/components/schemas/OperationAction'}
+    description: >-
+      Management operations of ADMIN_CLI_SPEC §§2–4 over one POST. The body
+      is exactly one JSON object of known fields: null, a repeated key (a
+      second selector or confirm would otherwise win), an unknown key, a value
+      of the wrong type or data after the object are all 400. ragd validates
+      every field against the action before any backend runs and authorizes
+      the caller by kernel credentials for every action. A destructive action
+      (user.disable, user.delete, repo.delete, tx.abort) requires exactly one
+      of dry_run or confirm; every other action rejects either. dry_run
+      returns the impact of the change without making it. 503 also answers when
+      ragd runs without the operations backend; no operation returns an empty
+      or made-up result.
+    post:
+      operationId: operate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OperationRequest'}
+      responses:
+        '200':
+          description: >-
+            data depends on the action: Impact for user.disable, user.delete,
+            repo.delete and tx.abort, also for a dry run; one object for
+            user.enable, quota.set, quota.show with user, storage.stats,
+            repo.inspect and tx.inspect. Global quota.show returns users and
+            totals; repo.list and tx.list return repos and sessions arrays
+            inside an object; an empty list has zero entries. A query that
+            would exceed 10000 entries is refused rather than truncated.
+            Extra fields may appear.
+          headers:
+            Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+            Vary: {$ref: '#/components/headers/VaryLanguage'}
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - properties:
+                      data:
+                        oneOf:
+                          - $ref: '#/components/schemas/Impact'
+                          - $ref: '#/components/schemas/AccountState'
+                          - $ref: '#/components/schemas/QuotaLedger'
+                          - type: object
+                            required: [users, totals]
+                            properties:
+                              users:
+                                type: array
+                                items:
+                                  $ref: '#/components/schemas/QuotaLedger'
+                              totals: {type: object}
+                          - $ref: '#/components/schemas/StorageStats'
+                          - $ref: '#/components/schemas/Repository'
+                          - type: object
+                            required: [repos]
+                            properties:
+                              repos:
+                                type: array
+                                items:
+                                  $ref: '#/components/schemas/Repository'
+                          - $ref: '#/components/schemas/Session'
+                          - type: object
+                            required: [sessions]
+                            properties:
+                              sessions:
+                                type: array
+                                items:
+                                  $ref: '#/components/schemas/Session'
+        '400': {$ref: '#/components/responses/OperationError'}
+        '403': {$ref: '#/components/responses/OperationError'}
+        '404': {$ref: '#/components/responses/OperationError'}
+        '405': {$ref: '#/components/responses/OperationError'}
+        '409': {$ref: '#/components/responses/OperationError'}
+        '503': {$ref: '#/components/responses/OperationError'}
+        default: {$ref: '#/components/responses/OperationError'}
+  /maintenance/{action}:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - in: path
+        name: action
+        required: true
+        schema: {$ref: '#/components/schemas/MaintenanceAction'}
+    description: >-
+      Maintenance of ADMIN_CLI_SPEC §§5–7 over one POST, validated and
+      authorized like /operations/{action}: exactly one JSON object of known
+      fields, where null, a repeated key, an unknown key, a value of the
+      wrong type or data after the object are all 400, and the caller is
+      authorized by kernel credentials for every action. gc.run, reconcile
+      and job.cancel require exactly one of dry_run or confirm; every other
+      action rejects either. The path stays admitted while an exclusive job
+      holds maintenance mode, which refuses every other route with 503; the
+      backend gates the actions that need the volume. Heavy work is
+      asynchronous: a confirmed gc.run or reconcile and a deep verify return
+      the Job once it is accepted, and it keeps running after the CLI exits.
+      data by action: job.list returns JobList; job.inspect and job.cancel
+      return Job (a cancel preview reports the job as it is); gc.run and
+      reconcile return MaintenanceProgress for a dry run and Job when
+      confirmed; gc.status returns GCStatus; verify returns
+      MaintenanceProgress, or Job with deep; doctor returns DoctorReport;
+      audit.list returns AuditPage. backup.meta returns Job once it is
+      accepted and its ID is the backup's; backup.list returns BackupPage
+      (at most limit entries, 100 when omitted, after the cursor);
+      backup.verify and a backup.restore dry run return BackupInfo in state
+      ready; a confirmed backup.restore returns Job. An image that fails
+      verification is refused with backup_invalid. A custom destination of
+      backup.meta is checked by the daemon for privacy and is never a
+      result, an audit target or a log line. 503 also answers when ragd runs
+      without the maintenance backend; no action returns an empty or made-up
+      result. Every call is recorded in the audit trail with its validated
+      target and outcome, once.
+    post:
+      operationId: maintain
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MaintenanceRequest'}
+      responses:
+        '200':
+          description: >-
+            data is the result of the action as described above. Extra
+            fields may appear.
+          headers:
+            Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+            Vary: {$ref: '#/components/headers/VaryLanguage'}
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - properties:
+                      data:
+                        oneOf:
+                          - $ref: '#/components/schemas/Job'
+                          - $ref: '#/components/schemas/MaintenanceProgress'
+                          - $ref: '#/components/schemas/JobList'
+                          - $ref: '#/components/schemas/GCStatus'
+                          - $ref: '#/components/schemas/DoctorReport'
+                          - $ref: '#/components/schemas/AuditPage'
+                          - $ref: '#/components/schemas/BackupPage'
+                          - $ref: '#/components/schemas/BackupInfo'
+        '400': {$ref: '#/components/responses/MaintenanceError'}
+        '403': {$ref: '#/components/responses/MaintenanceError'}
+        '404': {$ref: '#/components/responses/MaintenanceError'}
+        '405': {$ref: '#/components/responses/MaintenanceError'}
+        '409': {$ref: '#/components/responses/MaintenanceError'}
+        '500': {$ref: '#/components/responses/MaintenanceError'}
+        '503': {$ref: '#/components/responses/MaintenanceError'}
+        default: {$ref: '#/components/responses/MaintenanceError'}
+components:
+  parameters:
+    AcceptLanguage:
+      in: header
+      name: Accept-Language
+      required: false
+      description: >-
+        Ordered language preferences with optional q weights; accepts supported
+        BCP 47 aliases and '*'. An explicit script wins (zh-cmn-Hans-TW selects
+        zh-Hans). A malformed weight, such as 'q =1', skips only that item.
+      schema: {type: string}
+      example: 'en-GB, zh-Hant;q=0.8'
+  headers:
+    ContentLanguage:
+      description: Language selected for this response's human-readable text.
+      schema: {type: string, enum: [en, zh-Hant, zh-Hans]}
+    VaryLanguage:
+      description: Includes Accept-Language for negotiated responses.
+      schema: {type: string}
+      example: Accept-Language
+  schemas:
+    Status:
+      type: object
+      description: >-
+        Runtime facts. remote_connections is the number of remote HTTPS
+        connections; remote_requests and local_requests are the work
+        currently admitted from remote callers and from the local socket,
+        bounded by connection_limit and request_limit.
+        maintenance_bytes_per_second is the I/O budget of background
+        maintenance jobs. metadata_locked and volume_locked report which of
+        the catalog and the data volume an exclusive job holds; maintenance
+        is true while one runs and exclusive_action names it, otherwise it
+        is absent. Remote writes are refused while maintenance is true.
+      required:
+        - uptime_seconds
+        - maintenance
+        - remote_connections
+        - remote_requests
+        - local_requests
+        - connection_limit
+        - request_limit
+        - maintenance_bytes_per_second
+        - metadata_locked
+        - volume_locked
+      properties:
+        uptime_seconds: {type: integer, format: int64, minimum: 0}
+        maintenance: {type: boolean}
+        exclusive_action: {type: string, minLength: 1}
+        remote_connections: {type: integer, minimum: 0}
+        remote_requests: {type: integer, minimum: 0}
+        local_requests: {type: integer, minimum: 0}
+        connection_limit: {type: integer, minimum: 0}
+        request_limit: {type: integer, minimum: 0}
+        maintenance_bytes_per_second: {type: integer, format: int64, minimum: 0}
+        metadata_locked: {type: boolean}
+        volume_locked: {type: boolean}
+    TokenInfo:
+      type: object
+      required: [id, scopes, expires_at, status]
+      properties:
+        id: {type: string, pattern: '^t_[0-9a-f]{32}$'}
+        scopes: {$ref: '#/components/schemas/Scopes'}
+        expires_at: {type: string, format: date-time}
+        status: {type: string, enum: [active, expired, revoked]}
+    Scopes:
+      type: array
+      minItems: 1
+      uniqueItems: true
+      description: >-
+        Scopes are independent. profile:language allows reading or updating
+        the owner's preferred language and grants no repository access.
+      items:
+        type: string
+        enum: ['repo:read', 'repo:write', 'profile:language']
+    Username: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$'}
+    Quota: {type: integer, format: int64, minimum: 1}
+    ObjectLimit: {type: [integer, 'null'], format: int64, minimum: 1}
+    CreateUser:
+      type: object
+      additionalProperties: false
+      required: [username, quota_bytes]
+      properties:
+        username: {$ref: '#/components/schemas/Username'}
+        quota_bytes: {$ref: '#/components/schemas/Quota'}
+        max_objects: {$ref: '#/components/schemas/ObjectLimit'}
+    User:
+      type: object
+      required: [username, quota_bytes, max_objects, status, repository_count]
+      properties:
+        username: {$ref: '#/components/schemas/Username'}
+        quota_bytes: {$ref: '#/components/schemas/Quota'}
+        max_objects: {$ref: '#/components/schemas/ObjectLimit'}
+        status: {type: string, enum: [active, disabled]}
+        repository_count: {type: integer, minimum: 0}
+    Success:
+      type: object
+      required: [ok, data, error]
+      properties: {ok: {const: true}, error: {type: 'null'}}
+    OperationAction:
+      type: string
+      description: >-
+        Fields each action requires, accepts optionally or rejects. A field
+        not listed is rejected.
+        user.disable, user.enable, user.delete: user required; disable and
+        delete also need dry_run xor confirm.
+        quota.set: user and limit_bytes required, max_objects optional.
+        quota.show, repo.list: user optional (a filter).
+        storage.stats: no fields. tx.list: state optional.
+        repo.inspect, repo.delete: user and repo required; delete also needs
+        dry_run xor confirm.
+        tx.inspect, tx.abort: session required; abort also needs dry_run xor
+        confirm.
+      enum:
+        - user.disable
+        - user.enable
+        - user.delete
+        - quota.set
+        - quota.show
+        - storage.stats
+        - repo.list
+        - repo.inspect
+        - repo.delete
+        - tx.list
+        - tx.inspect
+        - tx.abort
+    OperationRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 0
+      description: >-
+        One JSON object; null, repeated or unknown keys and wrong types are
+        refused.
+      properties:
+        user: {$ref: '#/components/schemas/Username'}
+        repo: {$ref: '#/components/schemas/RepositoryName'}
+        session: {$ref: '#/components/schemas/OpaqueID'}
+        state: {$ref: '#/components/schemas/SessionState'}
+        limit_bytes: {type: integer, format: int64, minimum: 1}
+        max_objects: {type: integer, format: int64, minimum: 1}
+        dry_run: {type: boolean, default: false}
+        confirm: {type: boolean, default: false}
+    RepositoryName: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$'}
+    OpaqueID:
+      type: string
+      pattern: '^[0-9a-f]{32}$'
+      description: Session or repository identifier; 32 lowercase hex digits.
+    SessionState:
+      type: string
+      enum:
+        - CREATED
+        - RESERVED
+        - UPLOADING
+        - VERIFYING
+        - COMMITTED
+        - ABORTED
+        - EXPIRED
+        - FAILED
+    Impact:
+      type: object
+      required:
+        - action
+        - user
+        - repositories
+        - snapshots
+        - active_sessions
+        - leases
+        - dry_run
+      properties:
+        action:
+          type: string
+          enum: [user.disable, user.delete, repo.delete, tx.abort]
+        user: {type: string}
+        repo: {type: string}
+        session: {type: string}
+        repositories: {type: integer, format: int64, minimum: 0}
+        snapshots: {type: integer, format: int64, minimum: 0}
+        active_sessions: {type: integer, format: int64, minimum: 0}
+        leases: {type: integer, format: int64, minimum: 0}
+        dry_run: {type: boolean}
+    AccountState:
+      type: object
+      required: [user, status]
+      properties:
+        user: {$ref: '#/components/schemas/Username'}
+        status: {type: string, enum: [active]}
+    QuotaLedger:
+      type: object
+      description: >-
+        A user's ledger in bytes and objects; username identifies a row of
+        quota.show.
+      required:
+        - limit_bytes
+        - used_bytes
+        - reserved_bytes
+        - available_bytes
+        - used_objects
+        - reserved_objects
+      properties:
+        username: {$ref: '#/components/schemas/Username'}
+        limit_bytes: {type: integer, format: int64, minimum: 1}
+        used_bytes: {type: integer, format: int64, minimum: 0}
+        reserved_bytes: {type: integer, format: int64, minimum: 0}
+        available_bytes: {type: integer, format: int64}
+        max_objects: {type: [integer, 'null'], format: int64, minimum: 1}
+        used_objects: {type: integer, format: int64, minimum: 0}
+        reserved_objects: {type: integer, format: int64, minimum: 0}
+    StorageStats:
+      type: object
+      required: [volume_configured, metadata, volume]
+      description: >-
+        Physical file allocation in bytes; volume is null when no data
+        directory was configured. Unreferenced bytes are a measurement;
+        deletion also requires the collector's grace period and protections.
+      properties:
+        volume_configured: {type: boolean}
+        metadata:
+          type: object
+          required: [database_bytes, wal_bytes, shm_bytes, space]
+          properties:
+            database_bytes: {type: integer, minimum: 0}
+            wal_bytes: {type: integer, minimum: 0}
+            shm_bytes: {type: integer, minimum: 0}
+            space: {$ref: '#/components/schemas/DeviceSpace'}
+        volume:
+          type: [object, 'null']
+          required: [volume_id, same_device, space, blocks]
+          properties:
+            volume_id: {$ref: '#/components/schemas/OpaqueID'}
+            same_device: {type: boolean}
+            space: {$ref: '#/components/schemas/DeviceSpace'}
+            blocks:
+              type: object
+              additionalProperties: {type: integer, minimum: 0}
+    DeviceSpace:
+      type: object
+      required: [capacity_bytes, available_bytes, usable_bytes, margin_bytes]
+      additionalProperties: {type: integer, minimum: 0}
+    Repository:
+      type: object
+      required: [id, name, owner, head]
+      properties:
+        id: {$ref: '#/components/schemas/OpaqueID'}
+        name: {$ref: '#/components/schemas/RepositoryName'}
+        owner: {$ref: '#/components/schemas/Username'}
+        head: {type: [string, 'null']}
+    Session:
+      type: object
+      required: [id, repo_id, operation, target, state, created_ns, expires_ns]
+      properties:
+        id: {$ref: '#/components/schemas/OpaqueID'}
+        repo_id: {$ref: '#/components/schemas/OpaqueID'}
+        operation: {type: string, enum: [push, pull, restore]}
+        base_head: {type: [string, 'null']}
+        target: {type: string}
+        state: {$ref: '#/components/schemas/SessionState'}
+        created_ns: {type: integer, format: int64}
+        expires_ns: {type: integer, format: int64}
+        result: {type: [string, 'null']}
+        failure: {type: [string, 'null']}
+    MaintenanceAction:
+      type: string
+      description: >-
+        Fields each action requires, accepts optionally or rejects. A field
+        not listed is rejected. job.list: state optional. job.inspect: job
+        required. job.cancel: job required and dry_run xor confirm. gc.run:
+        dry_run xor confirm. gc.status and doctor: no fields. verify: user
+        optional and deep optional. reconcile: dry_run xor confirm.
+        audit.list: since, action and limit optional. backup.meta: dest
+        optional. backup.list: after and limit optional. backup.verify:
+        backup required. backup.restore: backup required and dry_run xor
+        confirm.
+      enum:
+        - job.list
+        - job.inspect
+        - job.cancel
+        - gc.run
+        - gc.status
+        - verify
+        - reconcile
+        - doctor
+        - audit.list
+        - backup.meta
+        - backup.list
+        - backup.verify
+        - backup.restore
+    MaintenanceRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 0
+      description: >-
+        One JSON object; null, repeated or unknown keys and wrong types are
+        refused. limit is the size of a listing, 100 when omitted: at most
+        1000 audit entries, at most 200 backups.
+      properties:
+        user: {$ref: '#/components/schemas/Username'}
+        job: {$ref: '#/components/schemas/OpaqueID'}
+        state: {$ref: '#/components/schemas/JobState'}
+        since:
+          type: string
+          format: date-time
+          description: RFC 3339 timestamp; entries at or after it
+        action: {$ref: '#/components/schemas/AuditAction'}
+        limit: {type: integer, minimum: 1, maximum: 1000}
+        deep: {type: boolean, default: false}
+        dry_run: {type: boolean, default: false}
+        confirm: {type: boolean, default: false}
+        backup: {$ref: '#/components/schemas/BackupID'}
+        after: {$ref: '#/components/schemas/BackupID'}
+        dest:
+          type: string
+          minLength: 1
+          description: >-
+            Custom directory for backup.meta: an absolute, cleaned path
+            (no dot, dot-dot, doubled or trailing slash, no control
+            characters) naming the directory the operator chose. The daemon
+            requires it to be private to its user; it is never logged,
+            audited or echoed in an error.
+    BackupID:
+      type: string
+      pattern: '^[0-9a-f]{32}$'
+      description: >-
+        A metadata backup image, identified by the job that wrote it; also
+        the listing cursor. 32 lowercase hex digits.
+    BackupPage:
+      type: object
+      description: >-
+        Backups newest first, at most limit entries after the cursor.
+        next is the backup id to pass as after for the following page and is
+        absent on the last one.
+      required: [backups]
+      properties:
+        backups:
+          type: array
+          items: {$ref: '#/components/schemas/BackupInfo'}
+        next: {$ref: '#/components/schemas/BackupID'}
+    BackupInfo:
+      type: object
+      description: >-
+        A metadata backup image. ready is the state of an image that
+        passed verification and the only state backup.verify and a
+        backup.restore preview return; an image that fails verification is
+        refused with backup_invalid instead. A custom destination is not an
+        identifier and never appears here.
+      required: [id, created_ns, bytes, state]
+      properties:
+        id: {$ref: '#/components/schemas/BackupID'}
+        created_ns: {type: integer, format: int64, minimum: 0}
+        bytes: {type: integer, format: int64, minimum: 0}
+        state: {type: string, minLength: 1}
+    JobState:
+      type: string
+      description: >-
+        A job is running until its worker returns; a cancel request is a
+        flag, not a state.
+      enum: [running, done, failed, canceled]
+    AuditAction:
+      type: string
+      description: >-
+        The action label of an audit record; every label the trail records.
+      enum:
+        - audit.list
+        - backup.list
+        - backup.meta
+        - backup.restore
+        - backup.verify
+        - doctor
+        - gc.run
+        - gc.status
+        - job.cancel
+        - job.inspect
+        - job.list
+        - maintenance
+        - operation
+        - quota.set
+        - quota.show
+        - reconcile
+        - repo.delete
+        - repo.inspect
+        - repo.list
+        - status
+        - storage.stats
+        - token.issue
+        - token.list
+        - token.revoke
+        - tx.abort
+        - tx.inspect
+        - tx.list
+        - user.create
+        - user.delete
+        - user.disable
+        - user.enable
+        - user.inspect
+        - user.list
+        - verify
+    Job:
+      type: object
+      description: >-
+        A background job. finished_ns is null while it runs. error is a
+        fixed code, such as object_missing, never free text. progress is the
+        last checkpoint.
+      required:
+        - id
+        - action
+        - state
+        - started_ns
+        - finished_ns
+        - cancel_requested
+        - progress
+      properties:
+        id: {$ref: '#/components/schemas/OpaqueID'}
+        action: {type: string}
+        state: {$ref: '#/components/schemas/JobState'}
+        user: {$ref: '#/components/schemas/Username'}
+        started_ns: {type: integer, format: int64}
+        finished_ns: {type: [integer, 'null'], format: int64}
+        cancel_requested: {type: boolean}
+        progress: {$ref: '#/components/schemas/MaintenanceProgress'}
+        error: {type: string}
+    MaintenanceProgress:
+      type: object
+      description: >-
+        Cumulative progress of a job, or the result of a preview or a quick
+        check. bytes is the logical volume examined. reclaimed_bytes counts
+        the allocated bytes actually removed; a preview uses
+        candidate_bytes without unlinking. problems counts the
+        inconsistencies a verification found. phase is a short lowercase
+        label of the stage.
+      required:
+        - phase
+        - scanned
+        - bytes
+        - candidates
+        - candidate_bytes
+        - reclaimed
+        - reclaimed_bytes
+        - problems
+      properties:
+        phase: {type: string}
+        scanned: {type: integer, format: int64, minimum: 0}
+        bytes: {type: integer, format: int64, minimum: 0}
+        candidates: {type: integer, format: int64, minimum: 0}
+        candidate_bytes: {type: integer, format: int64, minimum: 0}
+        reclaimed: {type: integer, format: int64, minimum: 0}
+        reclaimed_bytes: {type: integer, format: int64, minimum: 0}
+        problems: {type: integer, format: int64, minimum: 0}
+    JobList:
+      type: object
+      required: [jobs]
+      properties:
+        jobs:
+          type: array
+          items: {$ref: '#/components/schemas/Job'}
+    GCStatus:
+      type: object
+      required: [last]
+      properties:
+        last:
+          description: >-
+            The most recently started garbage collection, null until one was
+            accepted.
+          oneOf:
+            - $ref: '#/components/schemas/Job'
+            - type: 'null'
+    DoctorReport:
+      type: object
+      description: >-
+        Result of the local inspection. An unhealthy report is refused with
+        code diagnostic_failed and is the details of that error.
+      required:
+        - healthy
+        - ok
+        - socket_ok
+        - checks
+        - problems
+        - schema
+        - sqlite
+        - volume
+        - ledger
+        - intents
+      properties:
+        healthy: {type: boolean}
+        ok: {type: boolean, description: Same as healthy.}
+        socket_ok: {type: boolean}
+        problems: {type: array, items: {type: string}}
+        schema: {type: object}
+        sqlite: {type: object}
+        ledger: {type: object}
+        intents: {type: object}
+        volume:
+          type: object
+          required: [ok, configured, state, bound, bound_id, same_device, space]
+          properties:
+            ok: {type: boolean}
+            configured: {type: boolean}
+            state: {type: string}
+            id: {$ref: '#/components/schemas/OpaqueID'}
+            filesystem_uuid:
+              type: string
+              format: uuid
+              description: Expected filesystem UUID when configured.
+            device: {type: string, pattern: '^b[0-9]+:[0-9]+$'}
+            device_uuid:
+              type: string
+              format: uuid
+              description: UUID from the trusted udev record when available.
+            bound: {type: boolean}
+            bound_id: {type: [string, 'null']}
+            same_device: {type: boolean}
+            space:
+              oneOf:
+                - {$ref: '#/components/schemas/DeviceSpace'}
+                - {type: 'null'}
+        checks:
+          type: array
+          items:
+            type: object
+            required: [check, status, detail]
+            properties:
+              check: {type: string, description: Fixed name of the check}
+              status: {type: string, enum: [ok, fail, skipped]}
+              detail: {type: string}
+    AuditEntry:
+      type: object
+      description: >-
+        One local management decision. target is a validated identifier or
+        a fixed marker; never a request body or a bearer. outcome is success,
+        the protocol error code of a refusal, or denied for a caller outside
+        the admin group.
+      required: [time_ns, uid, gid, action, target, outcome]
+      properties:
+        time_ns: {type: integer, format: int64}
+        uid: {type: integer, minimum: 0}
+        gid: {type: integer, minimum: 0}
+        action: {$ref: '#/components/schemas/AuditAction'}
+        target: {type: string}
+        outcome: {type: string}
+    AuditPage:
+      type: object
+      description: Entries at or after since, newest first, at most limit.
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items: {$ref: '#/components/schemas/AuditEntry'}
+  responses:
+    User:
+      description: Account settings in bytes and objects.
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Success'
+              - properties: {data: {$ref: '#/components/schemas/User'}}
+    Error:
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+      description: Request failed, e.g. user_exists on a name conflict.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [ok, data, error]
+            properties:
+              ok: {const: false}
+              data: {type: 'null'}
+              error:
+                type: object
+                required: [code, message]
+                properties: {code: {type: string}, message: {type: string}}
+    OperationError:
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+      description: >-
+        Request failed. code is invalid_argument (400), permission_denied
+        (403), unknown_action or not_found (404, also user_not_found),
+        method_not_allowed (405), quota_in_use, conflict or busy (409),
+        service_unavailable (503) or internal_error (500). ragctl exits 2, 3,
+        1, 4 and 5 for these. details carries the backend's facts behind a
+        refusal, such as the used and reserved bytes and objects behind
+        quota_in_use; it never carries request content or credentials.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [ok, data, error]
+            properties:
+              ok: {const: false}
+              data: {type: 'null'}
+              error:
+                type: object
+                required: [code, message]
+                properties:
+                  code: {type: string}
+                  message: {type: string}
+                  details: {type: object, additionalProperties: true}
+    MaintenanceError:
+      headers:
+        Content-Language: {$ref: '#/components/headers/ContentLanguage'}
+        Vary: {$ref: '#/components/headers/VaryLanguage'}
+      description: >-
+        Request failed. code is invalid_argument (400), permission_denied
+        (403), unknown_action or not_found (404), method_not_allowed (405),
+        conflict or busy (409), diagnostic_failed (500: doctor found
+        problems and details is the DoctorReport), verification_failed (500:
+        the quick verify hit a storage error and details carries its reason
+        and object_id), backup_invalid (500: a backup image failed
+        verification, such as a truncated or corrupt file, and details may
+        carry its backup id and the reason), service_unavailable (503, also
+        when ragd runs without the maintenance backend) or internal_error
+        (500). ragctl exits 2, 3, 1, 4 and 5 for these. details carries the
+        backend's facts behind a refusal; it never carries request content,
+        a destination or credentials.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [ok, data, error]
+            properties:
+              ok: {const: false}
+              data: {type: 'null'}
+              error:
+                type: object
+                required: [code, message]
+                properties:
+                  code: {type: string}
+                  message: {type: string}
+                  details: {type: object, additionalProperties: true}

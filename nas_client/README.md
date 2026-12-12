@@ -1,8 +1,10 @@
 # rag
 
+[專案首頁](../README.zh-Hant.md) · [設定範例](rag.example.toml) · [伺服器](../nas_server/README.md) · [架構設計](docs/CLIENT_ARCHITECTURE.md)
+
 Linux／WSL2 用戶端。可管理倉庫、上傳和下載快照、斷點續傳。
 
-在 `nas_client/` 執行，需有同層 `nas_server/`、Go 1.23 以上、GCC 和 CGO。WSL 請將資料與 Token 放在 Linux 家目錄。目錄切換需要支援擴充屬性、`O_TMPFILE` 和 `renameat2` 的檔案系統，例如本機的 ext4。
+首次體驗可從倉庫根目錄執行 `make demo`。以下範例以 `nas_client/` 為工作目錄，需有同層 `nas_server/`、Go 1.23 以上、GCC 和 CGO。WSL 請將資料與 Token 放在 Linux 家目錄。目錄切換需要支援擴充屬性、`O_TMPFILE` 和 `renameat2` 的檔案系統，例如本機的 ext4。
 
 ```bash
 go build -o ./bin/rag ./cmd/rag
